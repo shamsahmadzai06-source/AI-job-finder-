@@ -124,6 +124,23 @@ function extractHtmlDate(html, kind) {
   }
   return null;
 }
+function extractJobFacts(text) {
+  const s=cleanHtml(text);
+  const facts={province:null,employment_type:null,education:null,experience:null,languages:null,skills:null,salary:null,category:null};
+  const type=s.match(/\b(full[ -]?time|part[ -]?time|contract(?:ual)?|internship|temporary|permanent)\b/i);
+  if(type) facts.employment_type=/full[ -]?time/i.test(type[1])?"Full-time":/part[ -]?time/i.test(type[1])?"Part-time":/^contract/i.test(type[1])?"Contract":type[1];
+  const loc=s.match(/^(.{3,100}?)(?=\s+(?:full[ -]?time|part[ -]?time|contract|internship)\b)/i);
+  if(loc && !/@/.test(loc[1])) facts.province=loc[1].replace(/[|,;: -]+$/,"").trim();
+  const edu=s.match(/\b((?:bachelor(?:'s)?|master(?:'s)?|bba|mba|b\.com|acca|diploma|degree|certified|certificate|high school|12th grade)[^.;]{0,130}?)(?=\s+\d+\+?\s*(?:years?|months?)\b|$)/i);
+  if(edu) facts.education=edu[1].trim();
+  const exp=s.match(/\b\d+\+?\s*(?:years?|months?)\s*(?:of\s+)?(?:[A-Za-z&/(), -]{0,65}\s+)?(?:experience|training|work|professional|relevant|ngo|field|cash transfer|m&e|accounting)\b/i);
+  if(exp) facts.experience=exp[0].trim();
+  const langs=s.match(/\blanguages?\s*[:：-]\s*([^.;]{2,100})/i); if(langs) facts.languages=langs[1].trim();
+  const skills=s.match(/\bskills?\s*[:：-]\s*([^.;]{2,180})/i); if(skills) facts.skills=skills[1].trim();
+  const salary=s.match(/\b(?:salary|compensation|remuneration)\s*[:：-]?\s*([^.;]{2,100})/i); if(salary) facts.salary=salary[1].trim();
+  const cat=s.match(/\b(?:category|sector|department)\s*[:：-]\s*([^.;]{2,100})/i); if(cat) facts.category=cat[1].trim();
+  return facts;
+}
 function findApplyEmail(text) {
   const s=cleanHtml(text);
   const section=s.match(/(?:procedure\s+for\s+submission\s+of\s+applications|how\s+to\s+apply|application\s+procedure|submit\s+your\s+application)([\s\S]{0,1800})/i);
@@ -251,16 +268,14 @@ async function scanOrg(env, org) {
         await env.DB.prepare("UPDATE jobs SET deadline=?,status='expired',last_verified_at=? WHERE fingerprint=?").bind(deadline,started,fp).run();
         expired++; continue;
       }
-      let apply=item.apply||null;
+      const facts=extractJobFacts(description);
+      const applicationEmail=findApplyEmail(description)||findApplyEmail(body);
+      let apply=applicationEmail ? "mailto:"+applicationEmail : (item.apply||null);
       if (!apply) {
         for (const a of detailHtml.matchAll(/<a\b([^>]*?)href\s*=\s*["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi)) {
           if (!/(apply|application|submit|online form)/i.test(cleanHtml(a[0]))) continue;
           try { apply=new URL(a[2],detailUrl).href; break; } catch {}
         }
-      }
-      if (!apply) {
-        const email=findApplyEmail(body);
-        if (email) apply="mailto:"+email;
       }
       // Many employers publish the announcement date and closing date only on the
       // vacancy detail page linked by their Apply button, not on the careers listing.
@@ -281,14 +296,14 @@ async function scanOrg(env, org) {
         .bind(fp,org.id,title,url.href.split("#")[0],url.href.split("#")[0]+"#%").first();
       ex?updated++:added++;
       if (ex) {
-        await env.DB.prepare("UPDATE jobs SET title=?,published_at=COALESCE(?,published_at),deadline=?,description=?,apply_url=COALESCE(?,apply_url),source_url=?,status=?,last_verified_at=?,fingerprint=? WHERE id=?")
-          .bind(title,published,deadline,description,apply,detailUrl,status,started,fp,ex.id).run();
+        await env.DB.prepare("UPDATE jobs SET title=?,category=COALESCE(?,category),province=COALESCE(?,province),employment_type=COALESCE(?,employment_type),education=COALESCE(?,education),experience=COALESCE(?,experience),languages=COALESCE(?,languages),skills=COALESCE(?,skills),salary=COALESCE(?,salary),published_at=COALESCE(?,published_at),deadline=?,description=?,apply_url=COALESCE(?,apply_url),source_url=?,status=?,last_verified_at=?,fingerprint=? WHERE id=?")
+          .bind(title,facts.category,facts.province,facts.employment_type,facts.education,facts.experience,facts.languages,facts.skills,facts.salary,published,deadline,description,apply,detailUrl,status,started,fp,ex.id).run();
       } else {
-        await env.DB.prepare(`INSERT INTO jobs (org_id,title,published_at,deadline,description,apply_url,source_url,status,last_verified_at,is_demo,fingerprint)
-          VALUES (?,?,?,?,?,?,?,?,?,0,?)
+        await env.DB.prepare(`INSERT INTO jobs (org_id,title,category,province,employment_type,education,experience,languages,skills,salary,published_at,deadline,description,apply_url,source_url,status,last_verified_at,is_demo,fingerprint)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)
           ON CONFLICT(fingerprint) DO UPDATE SET deadline=excluded.deadline,status=excluded.status,
           description=excluded.description,published_at=COALESCE(excluded.published_at,jobs.published_at),apply_url=COALESCE(excluded.apply_url,jobs.apply_url),last_verified_at=excluded.last_verified_at`)
-          .bind(org.id,title,published,deadline,description,apply,detailUrl,status,started,fp).run();
+          .bind(org.id,title,facts.category,facts.province,facts.employment_type,facts.education,facts.experience,facts.languages,facts.skills,facts.salary,published,deadline,description,apply,detailUrl,status,started,fp).run();
       }
       if(status==="pending_review") reviewed++;
       found++;
@@ -331,7 +346,7 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const releaseKey = "scanner-release:2026-12-06-robots-timeout-refresh-v10";
+          const releaseKey = "scanner-release:2026-12-06-extract-job-facts-v11";
           const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
           if (!release) {
             const queuedAt = "queued:" + new Date().toISOString();
