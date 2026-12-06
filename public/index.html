@@ -114,7 +114,7 @@ async function job(id){
  const j=await(await fetch("/api/jobs/"+id)).json();
  const a=safeUrl(j.apply_url)||(j.apply_email?"mailto:"+esc(j.apply_email):"");
  const src=safeUrl(j.source_url),site=safeUrl(j.website);
- const method=j.apply_instructions?esc(j.apply_instructions):(j.apply_email?t("methodEmail"):(j.apply_url?t("methodLink"):t("methodMissing")));
+ const method=j.apply_instructions?esc(j.apply_instructions):((j.apply_email||String(j.apply_url||"").startsWith("mailto:"))?t("methodEmail"):(j.apply_url?t("methodLink"):t("methodMissing")));
  $("dlg").innerHTML='<div style="display:flex;gap:10px">'+logo(j)+'<div><div class="t">'+esc(j.title)+'</div><div class="m">'+esc(j.org_name)+'</div></div></div>'+
  '<p class="m"><span class="badge s-'+j.status+'">'+t(j.status)+'</span>'+(j.is_demo?'<span class="badge demo">'+t("demo")+'</span>':"")+'</p>'+
  '<p><b>'+t("posted")+':</b> '+vacancyDate(j,"posted")+'<br><b>'+t("dl")+':</b> '+vacancyDate(j,"deadline")+'<br><b>'+t("method")+':</b> '+method+'<br>'+t("loc")+': '+val(j.province)+'<br>'+t("cat")+': '+val(j.category)+'<br>'+t("edu")+': '+val(j.education)+'<br>'+t("exp")+': '+val(j.experience)+'<br>'+t("lang")+': '+val(j.languages)+'<br>'+t("skills")+': '+val(j.skills)+'<br>'+t("sal")+': '+val(j.salary)+'</p>'+
