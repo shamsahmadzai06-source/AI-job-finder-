@@ -343,6 +343,18 @@ export default {
             (SELECT MAX(started_at) FROM scan_logs) last_scan`).first();
           return json({ ...d, next_scheduled_scan: nextCron() });
         }
+        if (path === "/api/admin/jobs" && req.method === "GET") {
+          const status = p.get("status");
+          const allowed = ["open","under_verification","pending_review","expired","filled","source_unavailable","rejected"];
+          const where = status && allowed.includes(status) ? "WHERE j.status=?" : "";
+          const query = `SELECT j.*, o.name AS org_name, o.website AS org_website, o.careers_url AS org_careers_url, o.logo_url, o.verification_status AS org_verification_status
+            FROM jobs j JOIN organizations o ON o.id=j.org_id ${where}
+            ORDER BY CASE WHEN j.deadline IS NULL THEN 1 ELSE 0 END, j.deadline ASC, j.published_at DESC LIMIT 500`;
+          const result = status && allowed.includes(status)
+            ? await env.DB.prepare(query).bind(status).all()
+            : await env.DB.prepare(query).all();
+          return json(result.results.map(j => ({ ...j, status: computeStatus(j) })));
+        }
         if (path === "/api/admin/logos/scan" && req.method === "POST") return json(await runLogos(env, 25));
         let am;
         if ((am = path.match(/^\/api\/admin\/organizations\/(\d+)$/)) && req.method === "POST") {
