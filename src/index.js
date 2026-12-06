@@ -65,16 +65,13 @@ function parseDateValue(v, monthFirst = false) {
   if (!v) return null;
   let m = String(v).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (m) return m[1]+"-"+String(m[2]).padStart(2,"0")+"-"+String(m[3]).padStart(2,"0");
-  m = String(v).match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/);
-  if (m) {
-    const a=+m[1],b=+m[2],y=m[3],month=monthFirst?a:b,day=monthFirst?b:a;
-    if(month>=1&&month<=12&&day>=1&&day<=31)return y+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
-  }
+  let day, monthName, year;
   m = String(v).match(/^(\d{1,2})\s+([A-Za-z]{3,9}),?\s+(\d{4})$/);
-  if (!m) m = String(v).match(/^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/);
-  if(m){
+  if(m){day=+m[1];monthName=m[2];year=m[3];}
+  else {m=String(v).match(/^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/);if(m){monthName=m[1];day=+m[2];year=m[3];}}
+  if(monthName){
     const months={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
-    const month=months[(m[2]||m[1]).slice(0,3).toLowerCase()],day=+(m[1].match(/^\d/) ? m[1] : m[2]),year=m[3];
+    const month=months[monthName.slice(0,3).toLowerCase()];
     if(month&&day>=1&&day<=31)return year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
   }
   return null;
