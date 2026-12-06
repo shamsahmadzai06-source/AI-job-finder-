@@ -229,7 +229,8 @@ export default {
         if (ctx?.waitUntil) {
           const queuedAt = new Date().toISOString();
           const queued = await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE last_scan_at IS NULL AND careers_url IS NOT NULL AND is_demo=0").bind("queued:" + queuedAt).run();
-          if ((queued.meta?.changes || 0) > 0) ctx.waitUntil(runScan(env, 25));
+          const queuedCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM organizations WHERE last_scan_at LIKE 'queued:%' AND careers_url IS NOT NULL AND is_demo=0").first();
+          if ((queued.meta?.changes || 0) > 0 || (queuedCount?.n || 0) > 0) ctx.waitUntil(runScan(env, 25));
         }
         return json(await listJobs(env, p));
       }
