@@ -242,10 +242,19 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const queuedAt = new Date().toISOString();
-          const queued = await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE last_scan_at IS NULL AND careers_url IS NOT NULL AND is_demo=0").bind("queued:" + queuedAt).run();
-          const queuedCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM organizations WHERE last_scan_at LIKE 'queued:%' AND careers_url IS NOT NULL AND is_demo=0").first();
-          if ((queued.meta?.changes || 0) > 0 || (queuedCount?.n || 0) > 0) ctx.waitUntil(runScan(env, 25));
+          const releaseKey = "scanner-release:2026-12-06-date-and-application-v1";
+          const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
+          if (!release) {
+            const queuedAt = "queued:" + new Date().toISOString();
+            await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE careers_url IS NOT NULL AND is_demo=0 AND verification_status IN ('verified','unverified')").bind(queuedAt).run();
+            await env.DB.prepare("INSERT INTO scan_logs (org_id,started_at,result,found,message) VALUES (0,?,'release',0,?)").bind(new Date().toISOString(),releaseKey).run();
+            ctx.waitUntil(runScan(env, 25));
+          } else {
+            const queuedAt = new Date().toISOString();
+            const queued = await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE last_scan_at IS NULL AND careers_url IS NOT NULL AND is_demo=0").bind("queued:" + queuedAt).run();
+            const queuedCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM organizations WHERE last_scan_at LIKE 'queued:%' AND careers_url IS NOT NULL AND is_demo=0").first();
+            if ((queued.meta?.changes || 0) > 0 || (queuedCount?.n || 0) > 0) ctx.waitUntil(runScan(env, 25));
+          }
         }
         return json(await listJobs(env, p));
       }
