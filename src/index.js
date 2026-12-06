@@ -109,7 +109,8 @@ async function scanOrg(env, org) {
     }
     for (const m of html.matchAll(/<a\b([^>]*?)href\s*=\s*["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi)) {
       const href=m[2], label=cleanHtml(m[4]);
-      if (href.includes("#") || /(application form|online application|apply now|active vacancies|job archive|careers? portal)/i.test(label)) continue;\n      if (!/(job|vacan|career|position|officer|manager|assistant|coordinator|specialist|engineer|teacher|driver|وظیف|استخدام)/i.test(href+" "+label)) continue;
+      if (href.includes("#") || /(application form|online application|apply now|active vacancies|job archive|careers? portal)/i.test(label)) continue;
+      if (!/(job|vacan|career|position|officer|manager|assistant|coordinator|specialist|engineer|teacher|driver|وظیف|استخدام)/i.test(href+" "+label)) continue;
       let target; try { target=new URL(href,url).href; } catch { continue; }
       if (!sameOfficialHost(target,org.website||url.origin)) continue;
       if (!candidates.has(target)) add({title:label,url:target,description:"",structured:false});
