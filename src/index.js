@@ -46,45 +46,112 @@ async function robotsAllows(base, path) {
   } catch { return true; }
 }
 
+function cleanHtml(value) {
+  return String(value || "").replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ").replace(/&nbsp;|&#160;/gi, " ").replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
+    .replace(/\s+/g, " ").trim();
+}
+function sameOfficialHost(candidate, official) {
+  try {
+    const a = new URL(candidate), b = new URL(official);
+    const root = b.hostname.toLowerCase().replace(/^www\./, "");
+    const host = a.hostname.toLowerCase().replace(/^www\./, "");
+    return a.protocol === "https:" && (host === root || host.endsWith("." + root));
+  } catch { return false; }
+}
+function findDeadline(text) {
+  const patterns = [
+    /\b(?:deadline|closing date|apply before|applications close|last date)\b[^0-9]{0,35}(\d{4}-\d{2}-\d{2})/i,
+    /\b(?:deadline|closing date|apply before|applications close|last date)\b[^0-9]{0,35}(\d{1,2}[/. -]\d{1,2}[/. -]\d{4})/i
+  ];
+  for (const re of patterns) {
+    const m = text.match(re); if (!m) continue;
+    const v = m[1]; let d;
+    if (/^\d{4}-/.test(v)) d = v;
+    else { const p = v.split(/[/. -]/).map(Number); d = p[2] + "-" + String(p[1]).padStart(2,"0") + "-" + String(p[0]).padStart(2,"0"); }
+    if (!isNaN(new Date(d).getTime())) return d;
+  }
+  return null;
+}
 async function scanOrg(env, org) {
   const started = new Date().toISOString();
-  const log = (result, found, message, a = 0, u = 0, x = 0) => env.DB.prepare("INSERT INTO scan_logs (org_id,started_at,result,found,message,new_count,updated_count,expired_count) VALUES (?,?,?,?,?,?,?,?)").bind(org.id, started, result, found, message, a, u, x).run();
+  const log = (result, found, message, a = 0, u = 0, x = 0) => env.DB.prepare("INSERT INTO scan_logs (org_id,started_at,result,found,message,new_count,updated_count,expired_count) VALUES (?,?,?,?,?,?,?,?)").bind(org.id, started, result, message, a, u, x).run();
   try {
     const url = new URL(org.careers_url);
+    if (url.protocol !== "https:" || !sameOfficialHost(url.href, org.website || url.origin))
+      return log("skipped", 0, "Careers URL is not on the registered official domain");
     if (!(await robotsAllows(url.origin, url.pathname))) return log("skipped", 0, "Blocked by robots.txt");
-    const r = await fetch(url, { headers: { "user-agent": "AIJobFinderAF/1.0" } });
-    if (!r.ok) return log("failed", 0, `HTTP ${r.status}`);
-    const html = await r.text();
-    const blocks = [...html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)];
-    let found = 0, expired = 0, added = 0, updated = 0;
-    for (const m of blocks) {
+    const r = await fetch(url, { headers: { "user-agent": "AIJobFinderAF/1.0 (+official vacancy index)" }, signal: AbortSignal.timeout(12000) });
+    if (!r.ok) return log("failed", 0, "HTTP " + r.status);
+    const html = (await r.text()).slice(0, 1500000), candidates = new Map();
+    const add = item => {
+      if (!item.title || !item.url || !sameOfficialHost(item.url, org.website || url.origin)) return;
+      const title = cleanHtml(item.title).slice(0,240);
+      if (title.length < 5 || !/(vacan|job|position|officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|وظیف|استخدام)/i.test(title + " " + (item.description || ""))) return;
+      candidates.set(item.url.split("#")[0], { ...item, title });
+    };
+    for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
       let data; try { data = JSON.parse(m[1]); } catch { continue; }
-      for (const n of [].concat(data["@graph"] || data)) {
-        if (n["@type"] !== "JobPosting" || !n.title) continue;
-        const fp = `${org.id}|${n.title}|${n.url || ""}`.toLowerCase();
-        const loc = n.jobLocation?.address;
-        const dl = n.validThrough ? n.validThrough.slice(0, 10) : null;
-        if (dl && (isNaN(new Date(dl)) || dl < today())) {
-          // Past deadline: never collect as a live vacancy; flag any stored copy as expired.
-          await env.DB.prepare("UPDATE jobs SET deadline=?, status='expired', last_verified_at=? WHERE fingerprint=?").bind(dl, started, fp).run();
-          expired++; continue;
+      const queue = [].concat(data);
+      while (queue.length) {
+        const n = queue.shift(); if (!n || typeof n !== "object") continue;
+        if (n["@graph"]) queue.push(...[].concat(n["@graph"]));
+        if ([].concat(n["@type"] || []).includes("JobPosting") && n.title) {
+          let jobUrl; try { jobUrl = new URL(n.url || url.href,url).href; } catch { continue; }
+          add({title:n.title,url:jobUrl,description:cleanHtml(n.description),deadline:n.validThrough?String(n.validThrough).slice(0,10):null,published:n.datePosted?String(n.datePosted).slice(0,10):null,structured:true});
         }
-        const st = dl ? "open" : "under_verification";
-        const ex = await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=?").bind(fp).first(); ex ? updated++ : added++;
-        await env.DB.prepare(`INSERT INTO jobs (org_id,title,province,employment_type,published_at,deadline,description,apply_url,source_url,status,last_verified_at,is_demo,fingerprint)
-          VALUES (?,?,?,?,?,?,?,?,?, ?, ?, 0, ?)
-          ON CONFLICT(fingerprint) DO UPDATE SET deadline=excluded.deadline, status=excluded.status, description=excluded.description, last_verified_at=excluded.last_verified_at`)
-          .bind(org.id, n.title, loc?.addressRegion || null, [].concat(n.employmentType || [])[0] || null, n.datePosted?.slice(0, 10) || null,
-            dl, (n.description || "").replace(/<[^>]+>/g, " ").slice(0, 4000) || null,
-            n.url || null, org.careers_url, st, started, fp).run();
-        found++;
       }
     }
-    await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE id=?").bind(started, org.id).run();
-    await log("success", found, `${found} open vacancies saved, ${expired} expired skipped` + (found + expired ? "" : " (page scanned, no structured vacancies found)"), added, updated, expired);
-  } catch (e) { await log("failed", 0, String(e).slice(0, 200)); }
+    for (const m of html.matchAll(/<a\b([^>]*?)href\s*=\s*["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi)) {
+      const href=m[2], label=cleanHtml(m[4]);
+      if (!/(job|vacan|career|position|وظیف|استخدام)/i.test(href+" "+label)) continue;
+      let target; try { target=new URL(href,url).href; } catch { continue; }
+      if (!sameOfficialHost(target,org.website||url.origin)) continue;
+      if (!candidates.has(target)) add({title:label,url:target,description:"",structured:false});
+    }
+    let found=0,expired=0,added=0,updated=0,reviewed=0;
+    for (const item of [...candidates.values()].slice(0,25)) {
+      let detailHtml=html, detailUrl=item.url;
+      if (!item.structured || item.url!==url.href) {
+        try {
+          const du=new URL(item.url);
+          if (!(await robotsAllows(du.origin,du.pathname))) { reviewed++; continue; }
+          const dr=await fetch(du,{headers:{"user-agent":"AIJobFinderAF/1.0"},signal:AbortSignal.timeout(10000)});
+          if (!dr.ok) { reviewed++; continue; }
+          detailHtml=(await dr.text()).slice(0,1000000);
+        } catch { reviewed++; continue; }
+      }
+      const body=cleanHtml(detailHtml), h1=detailHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i), titleTag=detailHtml.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+      const title=cleanHtml(h1?.[1]||titleTag?.[1]||item.title).slice(0,240), description=(item.description||body).slice(0,4000);
+      const deadline=item.deadline||findDeadline(body);
+      const fp=\${org.id}+"|"+title+"|"+detailUrl.toLowerCase();
+      if (deadline && deadline<today()) {
+        await env.DB.prepare("UPDATE jobs SET deadline=?,status='expired',last_verified_at=? WHERE fingerprint=?").bind(deadline,started,fp).run();
+        expired++; continue;
+      }
+      let apply=item.apply||null;
+      if (!apply) {
+        for (const a of detailHtml.matchAll(/<a\b([^>]*?)href\s*=\s*["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi)) {
+          if (!/(apply|application|submit|online form)/i.test(cleanHtml(a[0]))) continue;
+          try { apply=new URL(a[2],detailUrl).href; break; } catch {}
+        }
+      }
+      const status=item.structured&&deadline?"open":"pending_review";
+      const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=?").bind(fp).first();
+      ex?updated++:added++;
+      await env.DB.prepare(\`INSERT INTO jobs (org_id,title,published_at,deadline,description,apply_url,source_url,status,last_verified_at,is_demo,fingerprint)
+        VALUES (?,?,?,?,?,?,?,?,?,0,?)
+        ON CONFLICT(fingerprint) DO UPDATE SET deadline=excluded.deadline,status=excluded.status,
+        description=excluded.description,apply_url=COALESCE(excluded.apply_url,jobs.apply_url),last_verified_at=excluded.last_verified_at\`)
+        .bind(org.id,title,item.published||null,deadline,description,apply,detailUrl,status,started,fp).run();
+      if(status==="pending_review") reviewed++;
+      found++;
+    }
+    await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE id=?").bind(started,org.id).run();
+    await log("success",found,\`\${found} official vacancy pages checked; \${reviewed} awaiting review; \${expired} expired\`,added,updated,expired);
+  } catch(e) { await log("failed",0,String(e).slice(0,200)); }
 }
-
 async function runScan(env, limit = 10) {
   const { results } = await env.DB.prepare(`SELECT * FROM organizations WHERE verification_status='verified' AND careers_url IS NOT NULL AND is_demo=0
     ORDER BY COALESCE(last_scan_at,'') ASC LIMIT ?`).bind(limit).all();
