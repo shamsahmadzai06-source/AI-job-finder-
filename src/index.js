@@ -137,7 +137,7 @@ async function scanOrg(env, org) {
           try { apply=new URL(a[2],detailUrl).href; break; } catch {}
         }
       }
-      const status=item.structured&&deadline?"open":"pending_review";
+      const status=item.structured&&deadline&&org.verification_status==="verified"?"open":"pending_review";
       const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=?").bind(fp).first();
       ex?updated++:added++;
       await env.DB.prepare(\`INSERT INTO jobs (org_id,title,published_at,deadline,description,apply_url,source_url,status,last_verified_at,is_demo,fingerprint)
@@ -153,7 +153,7 @@ async function scanOrg(env, org) {
   } catch(e) { await log("failed",0,String(e).slice(0,200)); }
 }
 async function runScan(env, limit = 10) {
-  const { results } = await env.DB.prepare(`SELECT * FROM organizations WHERE verification_status='verified' AND careers_url IS NOT NULL AND is_demo=0
+  const { results } = await env.DB.prepare(`SELECT * FROM organizations WHERE verification_status IN ('verified','unverified') AND careers_url IS NOT NULL AND is_demo=0
     ORDER BY COALESCE(last_scan_at,'') ASC LIMIT ?`).bind(limit).all();
   for (const o of results) await scanOrg(env, o);
   return results.length;
