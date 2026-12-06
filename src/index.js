@@ -92,13 +92,21 @@ async function runScan(env, limit = 10) {
   return results.length;
 }
 
-async function runLogos(env, limit = 5) {
-  const { results } = await env.DB.prepare("SELECT * FROM organizations WHERE verification_status='verified' AND is_demo=0 AND website IS NOT NULL AND logo_status='placeholder' ORDER BY id LIMIT ?").bind(limit).all();
+async function runLogos(env, limit = 10) {
+  const { results } = await env.DB.prepare("SELECT * FROM organizations WHERE is_demo=0 AND website IS NOT NULL AND logo_status IN ('placeholder','needs_verification','favicon') ORDER BY CASE logo_status WHEN 'placeholder' THEN 0 WHEN 'needs_verification' THEN 1 ELSE 2 END, id LIMIT ?").bind(limit).all();
+  let found = 0, fallback = 0, missing = 0;
   for (const o of results) {
     const r = await discoverLogo(o.website);
-    if (r.status) await env.DB.prepare("UPDATE organizations SET logo_url=?, logo_status=? WHERE id=?").bind(r.url, r.status, o.id).run();
+    if (r.url) {
+      await env.DB.prepare("UPDATE organizations SET logo_url=?, logo_status=?, last_scan_at=? WHERE id=?").bind(r.url, r.status, new Date().toISOString(), o.id).run();
+      found++;
+      if (r.status === "favicon") fallback++;
+    } else {
+      await env.DB.prepare("UPDATE organizations SET logo_url=NULL, logo_status='placeholder', last_scan_at=? WHERE id=?").bind(new Date().toISOString(), o.id).run();
+      missing++;
+    }
   }
-  return results.length;
+  return { checked: results.length, found, fallback, missing };
 }
 const nextCron = () => { const d = new Date(); d.setUTCMinutes(0, 0, 0); do d.setUTCHours(d.getUTCHours() + 1); while (d.getUTCHours() % 6); return d.toISOString(); };
 const cap = (o, n = 500) => typeof o === "string" ? o.slice(0, n) : o;
