@@ -35,6 +35,11 @@ main{max-width:1060px;margin:0 auto;padding:22px 18px 28px}
 .card.job-card .job-main{display:flex;gap:12px;flex:1;min-width:0}
 .card.job-card .job-info{flex:1;min-width:0}
 .card.job-card .job-extra{flex-basis:100%;width:100%}
+.card.job-card .job-extra{display:block!important;visibility:visible!important;opacity:1!important;flex:0 0 100%!important;width:100%!important;max-height:none!important;height:auto!important;overflow:visible!important;position:relative!important}
+.card.job-card .job-actions{display:flex!important;visibility:visible!important;opacity:1!important;flex-wrap:wrap!important;gap:8px!important}
+.card.job-card .job-actions a{display:inline-flex!important;visibility:visible!important;min-height:34px!important}
+.card.job-card .job-line{display:block!important;visibility:visible!important}
+
 
 .t{font-weight:800;font-size:15px;line-height:1.45;color:#18352d}.m{color:var(--muted);font-size:12px;line-height:1.7;margin-top:3px}.card>div:last-child{min-width:0;flex:1}
 .badge{display:inline-flex;align-items:center;font-size:10px;font-weight:700;padding:4px 9px;border-radius:99px;border:1px solid var(--line);margin:5px 3px 0 0;background:#f7faf8;color:#52675f}
@@ -75,14 +80,15 @@ function ui(){document.documentElement.lang=L;document.documentElement.dir=L==="
 async function load(){const box=$("list");if(window.extraLoad&&tab!=="jobs"&&tab!=="orgs")return extraLoad(tab,box);
  if(tab==="jobs"){const d=await(await fetch(`/api/jobs?q=${encodeURIComponent($("q").value)}&province=${encodeURIComponent($("prov").value)}&type=${encodeURIComponent($("type").value)}`)).json();
   box.innerHTML=d.length?d.map(j=>{
-   const apply=safeUrl(j.apply_url)||(j.apply_email?"mailto:"+esc(j.apply_email):"");
+   const email=vacancyEmail(j);
+   const apply=safeUrl(j.apply_url)||(email?"mailto:"+email:"");
    const site=safeUrl(j.website),source=safeUrl(j.source_url);
-   const method=j.apply_instructions?esc(j.apply_instructions):(j.apply_email?t("methodEmail"):(j.apply_url?t("methodLink"):t("methodMissing")));
+   const method=j.apply_instructions?esc(j.apply_instructions):(email?"Send your CV and application to "+esc(email):(j.apply_url?t("methodLink"):t("methodMissing")));
    return `<div class="card job-card" onclick="job(${j.id})">
     <div class="job-main">${logo(j)}<div class="job-info"><div class="t">${esc(j.title)}</div><div class="m">${esc(j.org_name)} · ${val(j.province)}</div>
     <div class="m">${j.is_demo?`<span class="badge demo">${t("demo")}</span>`:""}<span class="badge s-${j.status}">${t(j.status)}</span></div></div></div>
     <div class="job-extra">
-     <div class="job-line"><b>${t("posted")}:</b> ${fmtDate(j.published_at)} &nbsp; <b>${t("dl")}:</b> ${fmtDate(j.deadline)}</div>
+     <div class="job-line"><b>${t("posted")}:</b> ${vacancyDate(j,"posted")} &nbsp; <b>${t("dl")}:</b> ${vacancyDate(j,"deadline")}</div>
      <div class="job-line"><b>${t("method")}:</b> ${method}</div>
      <div class="job-actions">
       ${apply?`<a href="${apply}" onclick="event.stopPropagation()" ${apply.startsWith("mailto:")?"":'target="_blank" rel="noopener"'}>${t("apply")}</a>`:""}
@@ -96,6 +102,14 @@ async function load(){const box=$("list");if(window.extraLoad&&tab!=="jobs"&&tab
   box.innerHTML=d.map(o=>`<div class="card" onclick="org(${o.id})">${logo(o)}<div><div class="t">${esc(o.name)}</div><div class="m">${val(o.category)} · ${val(o.hq)}</div>
   <div class="m">${o.is_demo?`<span class="badge demo">${t("demo")}</span>`:""}${t("vac")}: ${o.open_jobs}</div></div></div>`).join("")}}
 function fmtDate(v){if(!v)return t("ns");const m=String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[3]+"-"+m[2]+"-"+m[1]:esc(v)}
+function vacancyDate(j,kind){
+ const direct=kind==="deadline"?j.deadline:j.published_at;
+ if(direct)return fmtDate(direct);
+ const d=String(j.description||"");
+ const re=kind==="deadline"?/\b(?:closing\s+date|deadline|expires?)\s*[:：-]?\s*(\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{4}-\d{1,2}-\d{1,2}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i:/\b(?:opening\s+date|announced\s+on|posted\s+on|published\s+on)\s*[:：-]?\s*(\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{4}-\d{1,2}-\d{1,2}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i;
+ const m=d.match(re);return m?fmtDate(m[1]):t("ns");
+}
+function vacancyEmail(j){const e=String(j.apply_email||j.description||"").match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);return e?e[0]:""}
 async function job(id){
  const j=await(await fetch("/api/jobs/"+id)).json();
  const a=safeUrl(j.apply_url)||(j.apply_email?"mailto:"+esc(j.apply_email):"");
