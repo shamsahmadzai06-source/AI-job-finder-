@@ -89,7 +89,10 @@ async function scanOrg(env, org) {
     const add = item => {
       if (!item.title || !item.url || !sameOfficialHost(item.url, org.website || url.origin)) return;
       const title = cleanHtml(item.title).slice(0,240);
-      if (title.length < 5 || !/(vacan|job|position|officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|وظیف|استخدام)/i.test(title + " " + (item.description || ""))) return;
+      const norm = v => cleanHtml(v).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+      // Never index an employer/page heading as a vacancy title.
+      if (norm(title) === norm(org.name) || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) return;
+      if (title.length < 5 || !/(vacan|job|position|officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|master trainer|finance|project|monitoring|field|وظیف|استخدام)/i.test(title)) return;
       candidates.set(item.rowOnly ? item.url : item.url.split("#")[0], { ...item, title });
     };
     for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
@@ -140,6 +143,9 @@ async function scanOrg(env, org) {
       const title=cleanHtml(item.structured?(h1?.[1]||titleTag?.[1]||item.title):(item.title||h1?.[1]||titleTag?.[1])).slice(0,240), description=(item.description||body).slice(0,4000);
       const rowDates=[...String(item.description||"").matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map(x=>x[1]);
       const deadline=item.deadline||findDeadline(item.description||"")||findDeadline(body)||rowDates.at(-1)||null;
+      const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+      const normOrg = cleanHtml(org.name).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+      if (normTitle === normOrg || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) continue;
       const fp=String(org.id)+"|"+title+"|"+detailUrl.toLowerCase();
       if (deadline && deadline<today()) {
         await env.DB.prepare("UPDATE jobs SET deadline=?,status='expired',last_verified_at=? WHERE fingerprint=?").bind(deadline,started,fp).run();
