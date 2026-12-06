@@ -155,7 +155,12 @@ async function scanOrg(env, org) {
       const start = headings[hi].index + headings[hi][0].length;
       const end = hi + 1 < headings.length ? headings[hi + 1].index : Math.min(html.length, start + 7000);
       const section = html.slice(start, Math.min(end, start + 7000));
-      const sectionText = cleanHtml(section);
+      let sectionText = cleanHtml(section);
+      // Some career pages place several vacancy cards inside one heading region.
+      // Stop the current record at the next explicit vacancy reference so details
+      // from the following job cannot leak into this job description.
+      const vacancyRefs = [...sectionText.matchAll(/\bVA-[A-Z0-9-]+\b/gi)];
+      if (vacancyRefs.length > 1) sectionText = sectionText.slice(0, vacancyRefs[1].index).trim();
       if (/(filled on|completed successfully|position filled|closed|expired)/i.test(sectionText)) continue;
       if (!/(open for applications|apply to|submit application|deadline|closing date|apply now)/i.test(sectionText)) continue;
       const code = section.match(/\b(VA-[A-Z0-9-]+)\b/i)?.[1] || "heading-" + headings[hi].index;
@@ -275,7 +280,7 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const releaseKey = "scanner-release:2026-12-06-date-capture-fix-v4";
+          const releaseKey = "scanner-release:2026-12-06-vacancy-boundary-fix-v5";
           const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
           if (!release) {
             const queuedAt = "queued:" + new Date().toISOString();
