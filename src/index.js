@@ -25,7 +25,7 @@ async function listJobs(env, p) {
   const sql = `SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id
     ${w.length ? "WHERE " + w.join(" AND ") + " AND " : "WHERE "} lower(j.title) NOT LIKE '%job application form%' AND lower(j.title) NOT LIKE '%organization of future society development%' AND lower(j.title) NOT LIKE '%view all vacancies%' AND NOT (lower(j.title)='wash & engineering' AND lower(j.source_url) LIKE '%department-wash.php%') ORDER BY j.published_at DESC LIMIT ? OFFSET ?`;
   const { results } = await env.DB.prepare(sql).bind(...b, size, (page - 1) * size).all();
-  return results.map(j => ({ ...j, status: computeStatus(j) }));
+  return results.map(j => { const enriched = { ...j, deadline: j.deadline || findDeadline(j.description || "") || null, published_at: j.published_at || findPublished(j.description || "") || null }; return { ...enriched, status: computeStatus(enriched) }; });
 }
 
 // Scanner: real fetches only. Orgs without a verified careers_url are skipped, never faked.
