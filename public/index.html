@@ -41,11 +41,6 @@ dialog{width:min(580px,94vw);max-height:88vh;overflow:auto;border:1px solid var(
 <main>
 <section class="hero"><h2 id="heroTitle">خپل راتلونکی فرصت ومومئ</h2><p id="heroSub">د افغانستان د کار بازار کې د مناسبو دندو لټون</p><div class="bar" id="bar"><input id="q"><select id="prov"></select><select id="type"></select></div></section>
 <div class="section-head"><h2 id="sectionTitle">وروستي اعلانونه</h2><span>Afghanistan · Jobs</span></div>
-<div style="margin:10px 0"><button id="feedbackOpen" class="btn" type="button">د اپلیکیشن د اصلاح لپاره نظر یا ستونزه ولیکئ</button></div>
-<div id="feedbackPanel" class="f" hidden style="margin:10px 0"><b>ستاسو نظر د اپلیکیشن په پرمختګ کې مرسته کوي</b>
-<label>ډول</label><select id="feedbackCategory"><option value="bug">تخنیکي ستونزه</option><option value="design">ډیزاین</option><option value="content">معلومات</option><option value="feature">نوې ځانګړنه</option><option value="other">نور</option></select>
-<label>پیغام</label><textarea id="feedbackMessage" rows="4" placeholder="ستونزه یا وړاندیز په واضح ډول ولیکئ"></textarea>
-<div style="display:flex;gap:8px;margin-top:10px"><button id="feedbackSend" class="btn" type="button">ولېږئ</button><button id="feedbackClose" type="button">بندول</button></div><small id="feedbackStatus"></small></div>
 <div id="list"></div>
 </main>
 <nav class="tabs" aria-label="Main navigation"><button id="tj"></button><button id="to"></button></nav>
@@ -83,9 +78,6 @@ async function job(id){const j=await(await fetch("/api/jobs/"+id)).json();const 
 async function org(id){const o=await(await fetch("/api/organizations/"+id)).json();const w=safeUrl(o.website);
  $("dlg").innerHTML=`<div style="display:flex;gap:10px">${logo(o)}<div><div class="t">${esc(o.name)}</div><div class="m">${val(o.category)}</div></div></div>
  <p>${val(o.description)}<br>${t("loc")}: ${val(o.hq)}</p>${w?`<a class="btn" href="${w}" target="_blank" rel="noopener">${t("site")}</a>`:""} <button onclick="dlg.close()">✕</button>`;$("dlg").showModal()}
-$("feedbackOpen").onclick=()=>{if(!localStorage.tok){alert(L==="en"?"Please log in first.":L==="fa"?"لطفاً ابتدا وارد شوید.":"مهرباني وکړئ لومړی حساب ته ننوځئ.");return}$("feedbackPanel").hidden=false};
-$("feedbackClose").onclick=()=>{$("feedbackPanel").hidden=true};
-$("feedbackSend").onclick=async()=>{const message=$("feedbackMessage").value.trim();if(message.length<5){$("feedbackStatus").textContent="مهرباني وکړئ خپل نظر واضح ولیکئ.";return}const r=await fetch("/api/feedback",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+localStorage.tok},body:JSON.stringify({category:$("feedbackCategory").value,message,page:location.pathname})});if(r.ok){$("feedbackStatus").textContent="ستاسو نظر ثبت شو، مننه!";$("feedbackMessage").value=""}else{$("feedbackStatus").textContent="ستونزه رامنځته شوه. بیا هڅه وکړئ."}};
 $("lang").onchange=e=>{L=e.target.value;localStorage.lang=L;ui()};
 $("tj").onclick=()=>{tab="jobs";ui()};$("to").onclick=()=>{tab="orgs";ui()};
 $("q").oninput=()=>load();$("prov").onchange=()=>load();$("type").onchange=()=>load();ui();
