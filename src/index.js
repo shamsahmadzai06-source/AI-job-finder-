@@ -1,6 +1,7 @@
 import { signup, login, logout, authUser } from "./auth.js";
 import { matchJob, completeness } from "./match.js";
 import { discoverLogo } from "./logo.js";
+import { scanAcbar } from "./acbar.js";
 import { employer, adminClaims } from "./employer.js";
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const today = () => new Date().toISOString().slice(0, 10);
@@ -86,6 +87,7 @@ async function scanOrg(env, org) {
 }
 
 async function runScan(env, limit = 10) {
+  await scanAcbar(env);
   const { results } = await env.DB.prepare(`SELECT * FROM organizations WHERE verification_status='verified' AND careers_url IS NOT NULL AND is_demo=0
     ORDER BY COALESCE(last_scan_at,'') ASC LIMIT ?`).bind(limit).all();
   for (const o of results) await scanOrg(env, o);
