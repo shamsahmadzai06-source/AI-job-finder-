@@ -54,8 +54,7 @@ const PROVS=["Kabul","Herat","Balkh","Mazar-i-Sharif","Kandahar","Nangarhar","Ku
 let L=localStorage.lang||"ps",tab="jobs",$=id=>document.getElementById(id);
 const t=k=>T[L][k]||k,esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const val=v=>v?esc(v):t("ns");
-const logo=o=>{const i=(o.org_name||o.name||"?").split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase();
- return `<div class="logo"><span>${esc(i)}</span>${o.logo_url?`<img src="${esc(o.logo_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:""}</div>`};
+const logo=o=>{const i=(o.org_name||o.name||"?").split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase();let fallback="";try{if(o.website)fallback="https://www.google.com/s2/favicons?domain="+encodeURIComponent(new URL(o.website).hostname)+"&sz=128"}catch{}const src=o.logo_url||fallback;return `<div class="logo"><span>${esc(i)}</span>${src?`<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:""}</div>`};
 const safeUrl=u=>/^https?:\/\//.test(u||"")?esc(u):"";
 function ui(){document.documentElement.lang=L;document.documentElement.dir=L==="en"?"ltr":"rtl";
  $("ttl").textContent=t("ttl");$("tj").textContent=t("jobs");$("to").textContent=t("orgs");$("q").placeholder=t("search");
