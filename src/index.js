@@ -106,10 +106,23 @@ async function scanOrg(env, org) {
     }
     for (const m of html.matchAll(/<a\b([^>]*?)href\s*=\s*["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi)) {
       const href=m[2], label=cleanHtml(m[4]);
-      if (!/(job|vacan|career|position|وظیف|استخدام)/i.test(href+" "+label)) continue;
+      if (!/(job|vacan|career|position|officer|manager|assistant|coordinator|specialist|engineer|teacher|driver|وظیف|استخدام)/i.test(href+" "+label)) continue;
       let target; try { target=new URL(href,url).href; } catch { continue; }
       if (!sameOfficialHost(target,org.website||url.origin)) continue;
       if (!candidates.has(target)) add({title:label,url:target,description:"",structured:false});
+    }
+    // Read table-based vacancy boards in addition to linked cards and JSON-LD.
+    for (const row of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+      const rowHtml=row[1], rowText=cleanHtml(rowHtml);
+      if (!/(deadline|closing|expires|expired|apply|vacancy|position|full.?time|part.?time)/i.test(rowText) || /\b(closed|expired|position filled)\b/i.test(rowText)) continue;
+      const cells=[...rowHtml.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(x=>cleanHtml(x[1])).filter(Boolean);
+      const titleCell=cells.find(x=>x.length>=5 && /(officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|کارمند|مدیر|انجنیر|استاد)/i.test(x));
+      if (!titleCell) continue;
+      const link=rowHtml.match(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/i);
+      let target=url.href; if(link){try{target=new URL(link[1],url).href;}catch{}}
+      if (!sameOfficialHost(target,org.website||url.origin)) continue;
+      const key=target+"#"+titleCell.toLowerCase().replace(/[^a-z0-9]+/g,"-");
+      add({title:titleCell,url:key,description:rowText,deadline:findDeadline(rowText),structured:false,rowOnly:true});
     }
     let found=0,expired=0,added=0,updated=0,reviewed=0;
     for (const item of [...candidates.values()].slice(0,25)) {
@@ -124,7 +137,7 @@ async function scanOrg(env, org) {
         } catch { reviewed++; continue; }
       }
       const body=cleanHtml(detailHtml), h1=detailHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i), titleTag=detailHtml.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
-      const title=cleanHtml(h1?.[1]||titleTag?.[1]||item.title).slice(0,240), description=(item.description||body).slice(0,4000);
+      const title=cleanHtml(item.structured?(h1?.[1]||titleTag?.[1]||item.title):(item.title||h1?.[1]||titleTag?.[1])).slice(0,240), description=(item.description||body).slice(0,4000);
       const deadline=item.deadline||findDeadline(body);
       const fp=String(org.id)+"|"+title+"|"+detailUrl.toLowerCase();
       if (deadline && deadline<today()) {
@@ -151,7 +164,10 @@ async function scanOrg(env, org) {
     }
     await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE id=?").bind(started,org.id).run();
     await log("success",found,`${found} official vacancy pages checked; ${reviewed} awaiting review; ${expired} expired`,added,updated,expired);
-  } catch(e) { await log("failed",0,String(e).slice(0,200)); }
+  } catch(e) {
+    await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE id=?").bind(started,org.id).run().catch(()=>{});
+    await log("failed",0,String(e).slice(0,200));
+  }
 }
 async function runScan(env, limit = 10) {
   const { results } = await env.DB.prepare(`SELECT * FROM organizations WHERE verification_status IN ('verified','unverified') AND careers_url IS NOT NULL AND is_demo=0
