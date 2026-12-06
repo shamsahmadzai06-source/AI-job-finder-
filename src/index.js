@@ -219,6 +219,10 @@ async function scanOrg(env, org) {
           detailHtml=(await dr.text()).slice(0,1000000);
         } catch { reviewed++; continue; }
       }
+      if (item.rowOnly) {
+        const activeHtmlEnd = detailHtml.search(/open\s+for\s+applications\b/i);
+        if (activeHtmlEnd >= 0) detailHtml = detailHtml.slice(0, activeHtmlEnd + "Open for Applications".length);
+      }
       const body=cleanHtml(detailHtml), h1=detailHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i), titleTag=detailHtml.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
       const title=cleanHtml(item.rowOnly ? item.title : item.structured?(h1?.[1]||titleTag?.[1]||item.title):(h1?.[1]||titleTag?.[1]||item.title)).slice(0,240);
       let scopedDescription = item.description || body;
@@ -234,7 +238,7 @@ async function scanOrg(env, org) {
       const rowDates=[...String(scopedDescription).matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map(x=>x[1]);
       const scopedText = (item.inline || item.rowOnly) ? scopedDescription : body;
       const dateSource = item.rowOnly ? scopedDescription : detailHtml;
-      let deadline=item.deadline||findDeadline(scopedDescription)||findDeadline(scopedText)||extractHtmlDate(dateSource,"deadline")||null;
+      let deadline=(item.rowOnly ? null : item.deadline)||findDeadline(scopedDescription)||findDeadline(scopedText)||extractHtmlDate(dateSource,"deadline")||null;
       const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       const normOrg = cleanHtml(org.name).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       if (normTitle === normOrg || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) continue;
