@@ -23,7 +23,7 @@ async function listJobs(env, p) {
   if (p.get("include_expired") !== "1") { w.push("(j.deadline IS NULL OR j.deadline >= ?)"); b.push(today()); w.push("j.status NOT IN ('expired','filled','rejected')"); }
   const page = Math.max(1, +p.get("page") || 1), size = 20;
   const sql = `SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id
-    ${w.length ? "WHERE " + w.join(" AND ") + " AND " : "WHERE "} lower(j.title) NOT LIKE '%job application form%' AND lower(j.title) NOT LIKE '%organization of future society development%' ORDER BY j.published_at DESC LIMIT ? OFFSET ?`;
+    ${w.length ? "WHERE " + w.join(" AND ") + " AND " : "WHERE "} lower(j.title) NOT LIKE '%job application form%' AND lower(j.title) NOT LIKE '%organization of future society development%' AND lower(j.title) NOT LIKE '%view all vacancies%' AND NOT (lower(j.title)='wash & engineering' AND lower(j.source_url) LIKE '%department-wash.php%') ORDER BY j.published_at DESC LIMIT ? OFFSET ?`;
   const { results } = await env.DB.prepare(sql).bind(...b, size, (page - 1) * size).all();
   return results.map(j => ({ ...j, status: computeStatus(j) }));
 }
