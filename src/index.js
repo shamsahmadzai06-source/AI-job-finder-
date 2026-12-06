@@ -61,19 +61,37 @@ function sameOfficialHost(candidate, official) {
     return a.protocol === "https:" && (host === root || host.endsWith("." + root));
   } catch { return false; }
 }
-function findDeadline(text) {
-  const patterns = [
-    /\b(?:deadline|closing date|apply before|applications close|last date|expired on|expiry date|closes)\b[^0-9]{0,35}(\d{4}-\d{2}-\d{2})/i,
-    /\b(?:deadline|closing date|apply before|applications close|last date)\b[^0-9]{0,35}(\d{1,2}[/. -]\d{1,2}[/. -]\d{4})/i
-  ];
-  for (const re of patterns) {
-    const m = text.match(re); if (!m) continue;
-    const v = m[1]; let d;
-    if (/^\d{4}-/.test(v)) d = v;
-    else { const p = v.split(/[/. -]/).map(Number); d = p[2] + "-" + String(p[1]).padStart(2,"0") + "-" + String(p[0]).padStart(2,"0"); }
-    if (!isNaN(new Date(d).getTime())) return d;
+function parseDateValue(v, monthFirst = false) {
+  if (!v) return null;
+  let m = String(v).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return m[1]+"-"+String(m[2]).padStart(2,"0")+"-"+String(m[3]).padStart(2,"0");
+  m = String(v).match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/);
+  if (m) {
+    const a=+m[1],b=+m[2],y=m[3],month=monthFirst?a:b,day=monthFirst?b:a;
+    if(month>=1&&month<=12&&day>=1&&day<=31)return y+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
+  }
+  m = String(v).match(/^(\d{1,2})\s+([A-Za-z]{3,9}),?\s+(\d{4})$/);
+  if (!m) m = String(v).match(/^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/);
+  if(m){
+    const months={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+    const month=months[(m[2]||m[1]).slice(0,3).toLowerCase()],day=+(m[1].match(/^\d/) ? m[1] : m[2]),year=m[3];
+    if(month&&day>=1&&day<=31)return year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
   }
   return null;
+}
+function findDeadline(text) {
+  const s=cleanHtml(text);
+  const re=/\b(?:application\s+deadline|deadline|closing\s+date|apply\s+before|applications\s+close|last\s+date|expires?|expiry\s+date|closes)\b[^.]{0,65}?(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i;
+  const m=s.match(re);
+  if(!m)return null;
+  const after=s.slice(m.index,m.index+m[0].length);
+  const value=m[1];
+  return parseDateValue(value, /expires?/i.test(after) || /expires?:/i.test(after));
+}
+function findPublished(text) {
+  const s=cleanHtml(text);
+  const re=/\b(?:announcement\s+date|date\s+announced|posted\s+on|published\s+on|date\s+posted)\b[^.]{0,45}?(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i;
+  const m=s.match(re); return m?parseDateValue(m[1],false):null;
 }
 async function scanOrg(env, org) {
   const started = new Date().toISOString();
@@ -159,7 +177,7 @@ async function scanOrg(env, org) {
       const body=cleanHtml(detailHtml), h1=detailHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i), titleTag=detailHtml.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
       const title=cleanHtml(item.inline ? item.title : item.structured?(h1?.[1]||titleTag?.[1]||item.title):(item.title||h1?.[1]||titleTag?.[1])).slice(0,240), description=(item.description||body).slice(0,4000);
       const rowDates=[...String(item.description||"").matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map(x=>x[1]);
-      const deadline=item.deadline||findDeadline(item.description||"")||findDeadline(body)||rowDates.at(-1)||null;
+      const deadline=item.deadline||findDeadline(item.description||"")||findDeadline(body)||null;
       const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       const normOrg = cleanHtml(org.name).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       if (normTitle === normOrg || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) continue;
@@ -182,7 +200,7 @@ async function scanOrg(env, org) {
         VALUES (?,?,?,?,?,?,?,?,?,0,?)
         ON CONFLICT(fingerprint) DO UPDATE SET deadline=excluded.deadline,status=excluded.status,
         description=excluded.description,apply_url=COALESCE(excluded.apply_url,jobs.apply_url),last_verified_at=excluded.last_verified_at`)
-        .bind(org.id,title,item.published||null,deadline,description,apply,detailUrl,status,started,fp).run();
+        .bind(org.id,title,item.published||findPublished(item.description||"")||findPublished(body)||null,deadline,description,apply,detailUrl,status,started,fp).run();
       if(status==="pending_review") reviewed++;
       found++;
     }
