@@ -3,35 +3,53 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Job Finder Afghanistan</title>
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#5f6b7a;--ac:#0b6b4f;--bd:#e3e6ea}
-@media(prefers-color-scheme:dark){:root{--bg:#14171a;--card:#1d2226;--tx:#eceff2;--mu:#9aa5b1;--ac:#3cb48d;--bd:#2c333a}}
-*{box-sizing:border-box}body{margin:0;font-family:"Noto Naskh Arabic","Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--tx)}
-header{background:var(--ac);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
-h1{font-size:1.05rem;margin:0}select,input,button{font:inherit;padding:9px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
-main{max-width:760px;margin:0 auto;padding:12px}.tabs{display:flex;gap:8px;margin-bottom:10px}
-.tabs button{flex:1;font-size:.85rem;padding:9px 4px}.tabs{flex-wrap:wrap}label{display:block;font-size:.8rem;color:var(--mu);margin-top:8px}.f input,.f select,.f textarea{width:100%}.row{border:1px solid var(--bd);border-radius:10px;padding:8px;margin:6px 0}.ban{background:#fff3cd;color:#664d03;border:1px solid #ffe69c;border-radius:10px;padding:10px;margin-bottom:10px;cursor:pointer}.pct{font-weight:700;font-size:1.1rem}.ok{color:#0a7a3d}.no{color:#b42318}.tabs .on{background:var(--ac);color:#fff;border-color:var(--ac)}
-.bar{display:flex;gap:8px;margin-bottom:10px}.bar input{flex:1;min-width:0}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px;display:flex;gap:12px;cursor:pointer}
-.logo{width:48px;height:48px;flex:none;border-radius:10px;background:var(--ac);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;overflow:hidden;position:relative}
+:root{--bg:#f4f7f8;--card:#fff;--ink:#142b27;--muted:#6c7d79;--green:#08785a;--green2:#075c47;--line:#e5ece9;--soft:#eaf5f0;--gold:#fff5d9;--shadow:0 8px 24px rgba(21,55,45,.06)}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,"Noto Naskh Arabic","Segoe UI",Tahoma,sans-serif;padding-bottom:94px}
+header{height:72px;background:#fff;border-bottom:1px solid var(--line);padding:0 max(18px,calc((100vw - 1060px)/2));display:flex;align-items:center;justify-content:space-between;gap:14px;position:sticky;top:0;z-index:15}
+.brand{display:flex;align-items:center;gap:11px;min-width:0}.brandmark{width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#0b8a67,#07543f);color:white;display:grid;place-items:center;font-weight:850;font-size:15px;letter-spacing:-1px;box-shadow:0 5px 12px #08785a30}
+h1{font-size:17px;line-height:1.2;margin:0;font-weight:800;white-space:nowrap}.brand small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+select,input,button,textarea{font:inherit}#lang{border:1px solid var(--line);border-radius:12px;background:#f8faf9;color:var(--ink);padding:10px 12px;min-width:92px;outline:none}
+main{max-width:1060px;margin:0 auto;padding:22px 18px 28px}
+.hero{border-radius:24px;padding:26px 25px 22px;background:radial-gradient(circle at 12% 0%,#279b78 0,transparent 36%),linear-gradient(120deg,#07523f,#08785a 65%,#0b8c68);color:#fff;box-shadow:0 14px 32px #075b4525;margin-bottom:22px;overflow:hidden;position:relative}
+.hero:after{content:"";position:absolute;width:210px;height:210px;border:1px solid #ffffff20;border-radius:50%;inset-inline-end:-65px;top:-105px;box-shadow:0 0 0 25px #ffffff08,0 0 0 52px #ffffff06}
+.hero h2{font-size:clamp(21px,4vw,29px);margin:0 0 7px;font-weight:850;position:relative;z-index:1}.hero p{margin:0 0 19px;color:#d8eee7;font-size:13px;position:relative;z-index:1}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) 190px 170px;gap:9px;position:relative;z-index:1}
+.bar input,.bar select{width:100%;min-width:0;height:49px;border:1px solid #ffffff38;border-radius:13px;background:#fff;color:#203a33;padding:0 14px;outline:none;box-shadow:0 3px 10px #003e2b18}
+.bar input:focus,.bar select:focus{border-color:#b8e5d4;box-shadow:0 0 0 3px #ffffff30}
+.section-head{display:flex;justify-content:space-between;align-items:center;margin:8px 2px 13px;gap:10px}.section-head h2{font-size:18px;margin:0;font-weight:800}.section-head span{font-size:12px;color:var(--muted)}
+.tabs{position:fixed;z-index:30;bottom:0;inset-inline:0;display:flex;justify-content:center;gap:4px;padding:9px max(12px,calc((100vw - 660px)/2)) calc(9px + env(safe-area-inset-bottom));background:#ffffffed;backdrop-filter:blur(16px);border-top:1px solid var(--line);box-shadow:0 -8px 25px #183d3010}
+.tabs button{flex:1;max-width:140px;min-width:0;border:0;background:transparent;color:#71817b;border-radius:13px;padding:8px 3px 6px;font-size:11px;font-weight:650;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;white-space:nowrap}
+.tabs button:before{font-size:19px;line-height:20px;font-weight:400}.tabs #tj:before{content:"⌂"}.tabs #to:before{content:"▦"}.tabs #tf:before{content:"✦"}.tabs #ta:before{content:"◉"}.tabs #te:before{content:"▤"}
+.tabs button.on{color:var(--green);background:var(--soft)}
+#list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;display:flex;gap:13px;cursor:pointer;min-width:0;box-shadow:var(--shadow);transition:transform .16s,border-color .16s}
+.card:active{transform:scale(.99)}.card:hover{border-color:#b9d9cc}
+.logo{width:54px;height:54px;flex:none;border-radius:15px;background:linear-gradient(145deg,#0b8a67,#07543f);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;overflow:hidden;position:relative}
 .logo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}
-.t{font-weight:700}.m{color:var(--mu);font-size:.85rem;margin-top:2px}
-.badge{display:inline-block;font-size:.72rem;padding:2px 8px;border-radius:99px;border:1px solid var(--bd);margin-inline-end:4px}
-.demo{background:#fff3cd;color:#664d03;border-color:#ffe69c}.s-open{color:#0a7a3d}.s-closing_soon{color:#b45309}.s-expired{color:#b42318}
-dialog{width:min(560px,94vw);border-radius:14px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
-a.btn{display:inline-block;margin-top:10px;background:var(--ac);color:#fff;padding:9px 14px;border-radius:8px;text-decoration:none}
+.t{font-weight:800;font-size:15px;line-height:1.45;color:#18352d}.m{color:var(--muted);font-size:12px;line-height:1.7;margin-top:3px}.card>div:last-child{min-width:0;flex:1}
+.badge{display:inline-flex;align-items:center;font-size:10px;font-weight:700;padding:4px 9px;border-radius:99px;border:1px solid var(--line);margin:5px 3px 0 0;background:#f7faf8;color:#52675f}
+.demo{background:var(--gold);color:#80601a;border-color:#f5e4a9}.s-open{background:#e8f7ef;color:#13734d;border-color:#ccebd9}.s-closing_soon{background:#fff4e5;color:#a15a0b;border-color:#f7dfbc}.s-expired,.s-rejected{background:#fff0ef;color:#b33d36;border-color:#f4d2cf}
+.ban{background:#fff6df;color:#735514;border:1px solid #f3e2ac;border-radius:14px;padding:12px 14px;margin-bottom:12px;cursor:pointer}
+.pct{font-weight:800;font-size:17px}.ok{color:#14764f}.no{color:#b42318}
+.f{background:#fff;border:1px solid var(--line);border-radius:18px;padding:18px}.f input,.f select,.f textarea{width:100%;border:1px solid var(--line);border-radius:11px;padding:11px;background:#fbfdfc;color:var(--ink);margin-top:5px}.f label{display:block;font-size:12px;color:var(--muted);margin-top:12px}.f button,.btn{border:0;border-radius:11px;background:var(--green);color:white;padding:11px 16px;font-weight:700;cursor:pointer}.row{border:1px solid var(--line);border-radius:13px;padding:12px;margin:8px 0}
+dialog{width:min(580px,94vw);max-height:88vh;overflow:auto;border:1px solid var(--line);border-radius:22px;padding:22px;background:#fff;color:var(--ink);box-shadow:0 24px 80px #102b2233}dialog::backdrop{background:#102b2270;backdrop-filter:blur(3px)}dialog>button{border:0;border-radius:10px;background:#eef5f1;padding:9px 14px;color:var(--ink)}a.btn{display:inline-block;margin-top:10px;text-decoration:none}
+#list>p{grid-column:1/-1;background:#fff;border:1px dashed #d7e4de;border-radius:16px;padding:25px;text-align:center;color:var(--muted)}
+@media(max-width:680px){header{height:66px;padding:0 15px}h1{font-size:15px}.brandmark{width:39px;height:39px}main{padding:15px 13px 24px}.hero{padding:21px 17px 17px;border-radius:20px;margin-bottom:18px}.bar{grid-template-columns:1fr 1fr}.bar input{grid-column:1/-1}.bar input,.bar select{height:46px;font-size:13px}#list{grid-template-columns:1fr;gap:10px}.card{padding:14px;border-radius:16px}.logo{width:51px;height:51px}.section-head h2{font-size:16px}.tabs button{font-size:10px}}
+@media(min-width:681px) and (max-width:900px){#list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style></head><body>
-<header><h1 id="ttl"></h1><select id="lang"><option value="ps">پښتو</option><option value="fa">دری</option><option value="en">English</option></select></header>
+<header><div class="brand"><div class="brandmark">AF</div><div><h1 id="ttl"></h1><small>Find your next opportunity</small></div></div><select id="lang"><option value="ps">پښتو</option><option value="fa">دری</option><option value="en">English</option></select></header>
 <main>
-<div class="tabs"><button id="tj"></button><button id="to"></button></div>
-<div class="bar" id="bar"><input id="q"><select id="prov"></select></div>
+<section class="hero"><h2 id="heroTitle">خپل راتلونکی فرصت ومومئ</h2><p id="heroSub">د افغانستان د کار بازار کې د مناسبو دندو لټون</p><div class="bar" id="bar"><input id="q"><select id="prov"></select><select id="type"></select></div></section>
+<div class="section-head"><h2 id="sectionTitle">وروستي اعلانونه</h2><span>Afghanistan · Jobs</span></div>
 <div id="list"></div>
 </main>
+<nav class="tabs" aria-label="Main navigation"><button id="tj"></button><button id="to"></button></nav>
 <dialog id="dlg"></dialog>
 <script>
 const T={
-en:{ttl:"AI Job Finder Afghanistan",jobs:"Jobs",orgs:"Organizations",search:"Search jobs or organizations…",all:"All provinces",demo:"Demo data",dl:"Deadline",ns:"Not Specified",apply:"Apply",site:"Website",open:"Open",closing_soon:"Closing Soon",expired:"Expired",under_verification:"Under Verification",filled:"Filled",source_unavailable:"Source Unavailable",vac:"Open vacancies",none:"No results",loc:"Location",edu:"Education",exp:"Experience",lang:"Languages",skills:"Skills",sal:"Salary",desc:"Description",cat:"Category"},
-ps:{ttl:"د افغانستان د دندو موندنه",jobs:"دندې",orgs:"موسسې",search:"دندې یا موسسې ولټوئ…",all:"ټول ولایتونه",demo:"ازمایښتي معلومات",dl:"وروستۍ نېټه",ns:"نه دی مشخص شوی",apply:"غوښتنه وکړئ",site:"وېب پاڼه",open:"خلاصه",closing_soon:"ژر تړل کېږي",expired:"پای ته رسېدلې",under_verification:"د تایید لاندې",filled:"ډکه شوې",source_unavailable:"سرچینه نشته",vac:"خلاصې دندې",none:"پایله ونه موندل شوه",loc:"ځای",edu:"تعلیم",exp:"تجربه",lang:"ژبې",skills:"مهارتونه",sal:"معاش",desc:"تشریح",cat:"کټګوري"},
-fa:{ttl:"یابنده هوشمند کار افغانستان",jobs:"وظایف",orgs:"سازمان‌ها",search:"جستجوی وظیفه یا سازمان…",all:"همه ولایات",demo:"داده‌های آزمایشی",dl:"آخرین مهلت",ns:"مشخص نشده",apply:"درخواست",site:"وب‌سایت",open:"باز",closing_soon:"به‌زودی بسته می‌شود",expired:"منقضی شده",under_verification:"در حال تأیید",filled:"تکمیل شده",source_unavailable:"منبع در دسترس نیست",vac:"وظایف باز",none:"نتیجه‌ای یافت نشد",loc:"موقعیت",edu:"تحصیلات",exp:"تجربه",lang:"زبان‌ها",skills:"مهارت‌ها",sal:"معاش",desc:"توضیحات",cat:"کتگوری"}};
+en:{ttl:"AI Job Finder Afghanistan",jobs:"Jobs",orgs:"Organizations",search:"Search jobs or organizations…",all:"All provinces",typeAll:"All job types",fullTime:"Full-time",partTime:"Part-time",contract:"Contract",internship:"Internship",heroTitle:"Find your next opportunity",heroSub:"Explore jobs and employers across Afghanistan",latest:"Latest opportunities",demo:"Demo data",dl:"Deadline",ns:"Not Specified",apply:"Apply",site:"Website",open:"Open",closing_soon:"Closing Soon",expired:"Expired",under_verification:"Under Verification",filled:"Filled",source_unavailable:"Source Unavailable",vac:"Open vacancies",none:"No results",loc:"Location",edu:"Education",exp:"Experience",lang:"Languages",skills:"Skills",sal:"Salary",desc:"Description",cat:"Category"},
+ps:{ttl:"د افغانستان د دندو موندنه",jobs:"دندې",orgs:"موسسې",search:"دندې یا موسسې ولټوئ…",all:"ټول ولایتونه",typeAll:"د دندې ټول ډولونه",fullTime:"بشپړ وخت",partTime:"نیمه ورځ",contract:"قراردادي",internship:"کارآموزي",heroTitle:"خپل راتلونکی کاري فرصت ومومئ",heroSub:"په افغانستان کې د دندو او کار ورکوونکو لټون",latest:"وروستي فرصتونه",demo:"ازمایښتي معلومات",dl:"وروستۍ نېټه",ns:"نه دی مشخص شوی",apply:"غوښتنه وکړئ",site:"وېب پاڼه",open:"خلاصه",closing_soon:"ژر تړل کېږي",expired:"پای ته رسېدلې",under_verification:"د تایید لاندې",filled:"ډکه شوې",source_unavailable:"سرچینه نشته",vac:"خلاصې دندې",none:"پایله ونه موندل شوه",loc:"ځای",edu:"تعلیم",exp:"تجربه",lang:"ژبې",skills:"مهارتونه",sal:"معاش",desc:"تشریح",cat:"کټګوري"},
+fa:{ttl:"یابنده هوشمند کار افغانستان",jobs:"وظایف",orgs:"سازمان‌ها",search:"جستجوی وظیفه یا سازمان…",all:"همه ولایات",typeAll:"همه انواع وظیفه",fullTime:"تمام‌وقت",partTime:"نیمه‌وقت",contract:"قراردادی",internship:"کارآموزی",heroTitle:"فرصت کاری بعدی خود را پیدا کنید",heroSub:"جستجوی وظایف و کارفرمایان در سراسر افغانستان",latest:"آخرین فرصت‌ها",demo:"داده‌های آزمایشی",dl:"آخرین مهلت",ns:"مشخص نشده",apply:"درخواست",site:"وب‌سایت",open:"باز",closing_soon:"به‌زودی بسته می‌شود",expired:"منقضی شده",under_verification:"در حال تأیید",filled:"تکمیل شده",source_unavailable:"منبع در دسترس نیست",vac:"وظایف باز",none:"نتیجه‌ای یافت نشد",loc:"موقعیت",edu:"تحصیلات",exp:"تجربه",lang:"زبان‌ها",skills:"مهارت‌ها",sal:"معاش",desc:"توضیحات",cat:"کتگوری"}};
 const PROVS=["Kabul","Herat","Balkh","Mazar-i-Sharif","Kandahar","Nangarhar","Kunduz","Badakhshan","Bamyan","Ghazni","Helmand","Paktia","Takhar","Parwan"];
 let L=localStorage.lang||"ps",tab="jobs",$=id=>document.getElementById(id);
 const t=k=>T[L][k]||k,esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -42,9 +60,11 @@ const safeUrl=u=>/^https?:\/\//.test(u||"")?esc(u):"";
 function ui(){document.documentElement.lang=L;document.documentElement.dir=L==="en"?"ltr":"rtl";
  $("ttl").textContent=t("ttl");$("tj").textContent=t("jobs");$("to").textContent=t("orgs");$("q").placeholder=t("search");
  $("prov").innerHTML=`<option value="">${t("all")}</option>`+PROVS.map(p=>`<option>${p}</option>`).join("");
+ $("type").innerHTML=`<option value="">${t("typeAll")}</option><option value="Full-time">${t("fullTime")}</option><option value="Part-time">${t("partTime")}</option><option value="Contract">${t("contract")}</option><option value="Internship">${t("internship")}</option>`;
+ $("heroTitle").textContent=t("heroTitle");$("heroSub").textContent=t("heroSub");$("sectionTitle").textContent=t("latest");
  $("tj").className=tab==="jobs"?"on":"";$("to").className=tab==="orgs"?"on":"";$("bar").style.display=tab==="jobs"?"flex":"none";$("lang").value=L;load()}
 async function load(){const box=$("list");if(window.extraLoad&&tab!=="jobs"&&tab!=="orgs")return extraLoad(tab,box);
- if(tab==="jobs"){const d=await(await fetch(`/api/jobs?q=${encodeURIComponent($("q").value)}&province=${encodeURIComponent($("prov").value)}`)).json();
+ if(tab==="jobs"){const d=await(await fetch(`/api/jobs?q=${encodeURIComponent($("q").value)}&province=${encodeURIComponent($("prov").value)}&type=${encodeURIComponent($("type").value)}`)).json();
   box.innerHTML=d.length?d.map(j=>`<div class="card" onclick="job(${j.id})">${logo(j)}<div><div class="t">${esc(j.title)}</div><div class="m">${esc(j.org_name)} · ${val(j.province)}</div>
   <div class="m">${j.is_demo?`<span class="badge demo">${t("demo")}</span>`:""}<span class="badge s-${j.status}">${t(j.status)}</span>${t("dl")}: ${val(j.deadline)}</div></div></div>`).join(""):`<p>${t("none")}</p>`}
  else{const d=await(await fetch("/api/organizations")).json();
@@ -60,5 +80,5 @@ async function org(id){const o=await(await fetch("/api/organizations/"+id)).json
  <p>${val(o.description)}<br>${t("loc")}: ${val(o.hq)}</p>${w?`<a class="btn" href="${w}" target="_blank" rel="noopener">${t("site")}</a>`:""} <button onclick="dlg.close()">✕</button>`;$("dlg").showModal()}
 $("lang").onchange=e=>{L=e.target.value;localStorage.lang=L;ui()};
 $("tj").onclick=()=>{tab="jobs";ui()};$("to").onclick=()=>{tab="orgs";ui()};
-$("q").oninput=()=>load();$("prov").onchange=()=>load();ui();
+$("q").oninput=()=>load();$("prov").onchange=()=>load();$("type").onchange=()=>load();ui();
 </script><script src="/account.js"></script><script src="/employer.js"></script></body></html>
