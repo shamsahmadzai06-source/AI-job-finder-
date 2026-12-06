@@ -189,7 +189,7 @@ async function scanOrg(env, org) {
       const body=cleanHtml(detailHtml), h1=detailHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i), titleTag=detailHtml.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
       const title=cleanHtml(item.inline ? item.title : item.structured?(h1?.[1]||titleTag?.[1]||item.title):(item.title||h1?.[1]||titleTag?.[1])).slice(0,240), description=(item.description||body).slice(0,4000);
       const rowDates=[...String(item.description||"").matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map(x=>x[1]);
-      const deadline=item.deadline||findDeadline(item.description||"")||findDeadline(body)||null;
+      let deadline=item.deadline||findDeadline(item.description||"")||findDeadline(body)||null;
       const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       const normOrg = cleanHtml(org.name).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       if (normTitle === normOrg || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) continue;
@@ -209,6 +209,20 @@ async function scanOrg(env, org) {
         const email=findApplyEmail(body);
         if (email) apply="mailto:"+email;
       }
+      // Many employers publish the announcement date and closing date only on the
+      // vacancy detail page linked by their Apply button, not on the careers listing.
+      let applyBody="";
+      if (apply && /^https:\/\//i.test(apply) && sameOfficialHost(apply,org.website||url.origin)) {
+        try {
+          const au=new URL(apply), du=new URL(detailUrl);
+          if (au.href.split("#")[0]!==du.href.split("#")[0] && await robotsAllows(au.origin,au.pathname)) {
+            const ar=await fetch(au,{headers:{"user-agent":"AIJobFinderAF/1.0"},signal:AbortSignal.timeout(10000)});
+            if(ar.ok) applyBody=cleanHtml((await ar.text()).slice(0,1000000));
+          }
+        } catch {}
+      }
+      if (!deadline) deadline=findDeadline(applyBody)||null;
+      const published=item.published||findPublished(item.description||"")||findPublished(body)||findPublished(applyBody)||null;
       const status=item.structured&&deadline&&org.verification_status==="verified"?"open":"under_verification";
       const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=?").bind(fp).first();
       ex?updated++:added++;
@@ -216,7 +230,7 @@ async function scanOrg(env, org) {
         VALUES (?,?,?,?,?,?,?,?,?,0,?)
         ON CONFLICT(fingerprint) DO UPDATE SET deadline=excluded.deadline,status=excluded.status,
         description=excluded.description,published_at=COALESCE(excluded.published_at,jobs.published_at),apply_url=COALESCE(excluded.apply_url,jobs.apply_url),last_verified_at=excluded.last_verified_at`)
-        .bind(org.id,title,item.published||findPublished(item.description||"")||findPublished(body)||null,deadline,description,apply,detailUrl,status,started,fp).run();
+        .bind(org.id,title,published,deadline,description,apply,detailUrl,status,started,fp).run();
       if(status==="pending_review") reviewed++;
       found++;
     }
@@ -280,7 +294,7 @@ export default {
       let m;
       if ((m = path.match(/^\/api\/jobs\/(\d+)$/))) {
         const j = await env.DB.prepare("SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id WHERE j.id=?").bind(m[1]).first();
-        return j && j.status !== "rejected" ? json({ ...j, status: computeStatus(j) }) : json({ error: "Not found" }, 404);
+        return j && j.status !== "rejected" ? json({ ...j, published_at: j.published_at || findPublished(j.description || "") || null, deadline: j.deadline || findDeadline(j.description || "") || null, status: computeStatus(j) }) : json({ error: "Not found" }, 404);
       }
       if (path === "/api/organizations") {
         const { results } = await env.DB.prepare(`SELECT o.*, (SELECT COUNT(*) FROM jobs WHERE org_id=o.id) AS total_jobs,
