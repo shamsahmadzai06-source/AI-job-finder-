@@ -96,7 +96,7 @@ function findDeadline(text) {
 function findPublished(text) {
   const s=cleanHtml(text);
   const re=/\b(?:announcement\s+date|announce\s+date|date\s+announced|opening\s+date|date\s+of\s+announcement|date\s+of\s+advertisement|advertisement\s+date|date\s+of\s+posting|posting\s+date|posted\s+date|date\s+posted|posted\s+on|published\s+on|publication\s+date|issue\s+date|advertised\s+on)\b[^.\n]{0,100}?(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i;
-  const m=s.match(re); return m?parseDateValue(m[1],false):null;
+  const m=s.match(re); return m?parseDateValue(m[2],false):null;
 }
 function findApplyEmail(text) {
   const s=cleanHtml(text);
