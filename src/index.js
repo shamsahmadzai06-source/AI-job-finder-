@@ -221,7 +221,8 @@ async function scanOrg(env, org) {
       const title=cleanHtml(item.inline ? item.title : item.structured?(h1?.[1]||titleTag?.[1]||item.title):(item.title||h1?.[1]||titleTag?.[1])).slice(0,240), description=(item.description||body).slice(0,4000);
       const rowDates=[...String(item.description||"").matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map(x=>x[1]);
       const scopedText = (item.inline || item.rowOnly) ? (item.description || "") : body;
-      let deadline=item.deadline||findDeadline(item.description||"")||findDeadline(scopedText)||extractHtmlDate(detailHtml,"deadline")||null;
+      const dateSource = item.rowOnly ? (item.description || "") : detailHtml;
+      let deadline=item.deadline||findDeadline(item.description||"")||findDeadline(scopedText)||extractHtmlDate(dateSource,"deadline")||null;
       const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       const normOrg = cleanHtml(org.name).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       if (normTitle === normOrg || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) continue;
@@ -254,7 +255,7 @@ async function scanOrg(env, org) {
         } catch {}
       }
       if (!deadline) deadline=findDeadline(applyBody)||extractHtmlDate(applyBody,"deadline")||null;
-      const published=item.published||findPublished(item.description||"")||findPublished(scopedText)||extractHtmlDate(detailHtml,"published")||findPublished(applyBody)||extractHtmlDate(applyBody,"published")||null;
+      const published=item.published||findPublished(item.description||"")||findPublished(scopedText)||extractHtmlDate(dateSource,"published")||findPublished(applyBody)||extractHtmlDate(applyBody,"published")||null;
       const status=item.structured&&deadline&&org.verification_status==="verified"?"open":"under_verification";
       const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=?").bind(fp).first();
       ex?updated++:added++;
