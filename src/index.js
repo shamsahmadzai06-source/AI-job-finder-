@@ -134,11 +134,15 @@ function findApplyEmail(text) {
 async function scanOrg(env, org) {
   const started = new Date().toISOString();
   const log = (result, found, message, a = 0, u = 0, x = 0) => env.DB.prepare("INSERT INTO scan_logs (org_id,started_at,result,found,message,new_count,updated_count,expired_count) VALUES (?,?,?,?,?,?,?,?)").bind(org.id, started, result, message, a, u, x).run();
+  const skipped = async message => {
+    await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE id=?").bind(started, org.id).run();
+    return log("skipped", 0, message);
+  };
   try {
     const url = new URL(org.careers_url);
     if (url.protocol !== "https:" || !sameOfficialHost(url.href, org.website || url.origin))
-      return log("skipped", 0, "Careers URL is not on the registered official domain");
-    if (!(await robotsAllows(url.origin, url.pathname))) return log("skipped", 0, "Blocked by robots.txt");
+      return skipped("Careers URL is not on the registered official domain");
+    if (!(await robotsAllows(url.origin, url.pathname))) return skipped("Blocked by robots.txt");
     const r = await fetch(url, { headers: { "user-agent": "AIJobFinderAF/1.0 (+official vacancy index)" }, signal: AbortSignal.timeout(12000) });
     if (!r.ok) return log("failed", 0, "HTTP " + r.status);
     const html = (await r.text()).slice(0, 1500000), candidates = new Map();
@@ -299,25 +303,22 @@ async function scanOrg(env, org) {
 async function runScan(env, limit = 10) {
   const { results } = await env.DB.prepare(`SELECT * FROM organizations WHERE verification_status IN ('verified','unverified') AND careers_url IS NOT NULL AND is_demo=0
     ORDER BY CASE WHEN last_scan_at LIKE 'queued:%' THEN 0 WHEN last_scan_at IS NULL THEN 1 ELSE 2 END, COALESCE(last_scan_at,'') ASC LIMIT ?`).bind(limit).all();
-  for (const o of results) await scanOrg(env, o);
+  await Promise.all(results.map(o => scanOrg(env, o)));
   return results.length;
 }
 
 async function runLogos(env, limit = 10) {
   const { results } = await env.DB.prepare("SELECT * FROM organizations WHERE is_demo=0 AND website IS NOT NULL AND logo_status IN ('placeholder','needs_verification','favicon') ORDER BY CASE logo_status WHEN 'placeholder' THEN 0 WHEN 'needs_verification' THEN 1 ELSE 2 END, id LIMIT ?").bind(limit).all();
-  let found = 0, fallback = 0, missing = 0;
-  for (const o of results) {
+  const outcomes = await Promise.all(results.map(async o => {
     const r = await discoverLogo(o.website);
     if (r.url) {
       await env.DB.prepare("UPDATE organizations SET logo_url=?, logo_status=?, last_scan_at=? WHERE id=?").bind(r.url, r.status, new Date().toISOString(), o.id).run();
-      found++;
-      if (r.status === "favicon") fallback++;
-    } else {
-      await env.DB.prepare("UPDATE organizations SET logo_status=CASE WHEN logo_url IS NOT NULL THEN 'favicon' ELSE 'placeholder' END, last_scan_at=? WHERE id=?").bind(new Date().toISOString(), o.id).run();
-      missing++;
+      return { found: 1, fallback: r.status === "favicon" ? 1 : 0, missing: 0 };
     }
-  }
-  return { checked: results.length, found, fallback, missing };
+    await env.DB.prepare("UPDATE organizations SET logo_status=CASE WHEN logo_url IS NOT NULL THEN 'favicon' ELSE 'placeholder' END, last_scan_at=? WHERE id=?").bind(new Date().toISOString(), o.id).run();
+    return { found: 0, fallback: 0, missing: 1 };
+  }));
+  return { checked: results.length, found: outcomes.reduce((n, x) => n + x.found, 0), fallback: outcomes.reduce((n, x) => n + x.fallback, 0), missing: outcomes.reduce((n, x) => n + x.missing, 0) };
 }
 const nextCron = () => { const d = new Date(); d.setUTCMinutes(0, 0, 0); do d.setUTCHours(d.getUTCHours() + 1); while (d.getUTCHours() % 6); return d.toISOString(); };
 const cap = (o, n = 500) => typeof o === "string" ? o.slice(0, n) : o;
@@ -330,7 +331,7 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const releaseKey = "scanner-release:2026-12-06-row-isolation-logo-rescan-v8";
+          const releaseKey = "scanner-release:2026-12-06-parallel-scan-and-logo-refresh-v9";
           const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
           if (!release) {
             const queuedAt = "queued:" + new Date().toISOString();
