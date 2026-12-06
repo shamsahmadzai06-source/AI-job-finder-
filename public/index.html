@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="ps" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Job Finder Afghanistan</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#5f6b7a;--ac:#0b6b4f;--bd:#e3e6ea}
+@media(prefers-color-scheme:dark){:root{--bg:#14171a;--card:#1d2226;--tx:#eceff2;--mu:#9aa5b1;--ac:#3cb48d;--bd:#2c333a}}
+*{box-sizing:border-box}body{margin:0;font-family:"Noto Naskh Arabic","Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:var(--ac);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+h1{font-size:1.05rem;margin:0}select,input,button{font:inherit;padding:9px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+main{max-width:760px;margin:0 auto;padding:12px}.tabs{display:flex;gap:8px;margin-bottom:10px}
+.tabs button{flex:1;font-size:.85rem;padding:9px 4px}.tabs{flex-wrap:wrap}label{display:block;font-size:.8rem;color:var(--mu);margin-top:8px}.f input,.f select,.f textarea{width:100%}.row{border:1px solid var(--bd);border-radius:10px;padding:8px;margin:6px 0}.ban{background:#fff3cd;color:#664d03;border:1px solid #ffe69c;border-radius:10px;padding:10px;margin-bottom:10px;cursor:pointer}.pct{font-weight:700;font-size:1.1rem}.ok{color:#0a7a3d}.no{color:#b42318}.tabs .on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.bar{display:flex;gap:8px;margin-bottom:10px}.bar input{flex:1;min-width:0}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin-bottom:10px;display:flex;gap:12px;cursor:pointer}
+.logo{width:48px;height:48px;flex:none;border-radius:10px;background:var(--ac);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;overflow:hidden;position:relative}
+.logo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#fff}
+.t{font-weight:700}.m{color:var(--mu);font-size:.85rem;margin-top:2px}
+.badge{display:inline-block;font-size:.72rem;padding:2px 8px;border-radius:99px;border:1px solid var(--bd);margin-inline-end:4px}
+.demo{background:#fff3cd;color:#664d03;border-color:#ffe69c}.s-open{color:#0a7a3d}.s-closing_soon{color:#b45309}.s-expired{color:#b42318}
+dialog{width:min(560px,94vw);border-radius:14px;border:1px solid var(--bd);background:var(--card);color:var(--tx)}
+a.btn{display:inline-block;margin-top:10px;background:var(--ac);color:#fff;padding:9px 14px;border-radius:8px;text-decoration:none}
+</style></head><body>
+<header><h1 id="ttl"></h1><select id="lang"><option value="ps">پښتو</option><option value="fa">دری</option><option value="en">English</option></select></header>
+<main>
+<div class="tabs"><button id="tj"></button><button id="to"></button></div>
+<div class="bar" id="bar"><input id="q"><select id="prov"></select></div>
+<div id="list"></div>
+</main>
+<dialog id="dlg"></dialog>
+<script>
+const T={
+en:{ttl:"AI Job Finder Afghanistan",jobs:"Jobs",orgs:"Organizations",search:"Search jobs or organizations…",all:"All provinces",demo:"Demo data",dl:"Deadline",ns:"Not Specified",apply:"Apply",site:"Website",open:"Open",closing_soon:"Closing Soon",expired:"Expired",under_verification:"Under Verification",filled:"Filled",source_unavailable:"Source Unavailable",vac:"Open vacancies",none:"No results",loc:"Location",edu:"Education",exp:"Experience",lang:"Languages",skills:"Skills",sal:"Salary",desc:"Description",cat:"Category"},
+ps:{ttl:"د افغانستان د دندو موندنه",jobs:"دندې",orgs:"موسسې",search:"دندې یا موسسې ولټوئ…",all:"ټول ولایتونه",demo:"ازمایښتي معلومات",dl:"وروستۍ نېټه",ns:"نه دی مشخص شوی",apply:"غوښتنه وکړئ",site:"وېب پاڼه",open:"خلاصه",closing_soon:"ژر تړل کېږي",expired:"پای ته رسېدلې",under_verification:"د تایید لاندې",filled:"ډکه شوې",source_unavailable:"سرچینه نشته",vac:"خلاصې دندې",none:"پایله ونه موندل شوه",loc:"ځای",edu:"تعلیم",exp:"تجربه",lang:"ژبې",skills:"مهارتونه",sal:"معاش",desc:"تشریح",cat:"کټګوري"},
+fa:{ttl:"یابنده هوشمند کار افغانستان",jobs:"وظایف",orgs:"سازمان‌ها",search:"جستجوی وظیفه یا سازمان…",all:"همه ولایات",demo:"داده‌های آزمایشی",dl:"آخرین مهلت",ns:"مشخص نشده",apply:"درخواست",site:"وب‌سایت",open:"باز",closing_soon:"به‌زودی بسته می‌شود",expired:"منقضی شده",under_verification:"در حال تأیید",filled:"تکمیل شده",source_unavailable:"منبع در دسترس نیست",vac:"وظایف باز",none:"نتیجه‌ای یافت نشد",loc:"موقعیت",edu:"تحصیلات",exp:"تجربه",lang:"زبان‌ها",skills:"مهارت‌ها",sal:"معاش",desc:"توضیحات",cat:"کتگوری"}};
+const PROVS=["Kabul","Herat","Balkh","Mazar-i-Sharif","Kandahar","Nangarhar","Kunduz","Badakhshan","Bamyan","Ghazni","Helmand","Paktia","Takhar","Parwan"];
+let L=localStorage.lang||"ps",tab="jobs",$=id=>document.getElementById(id);
+const t=k=>T[L][k]||k,esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const val=v=>v?esc(v):t("ns");
+const logo=o=>{const i=(o.org_name||o.name||"?").split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase();
+ return `<div class="logo"><span>${esc(i)}</span>${o.logo_url?`<img src="${esc(o.logo_url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:""}</div>`};
+const safeUrl=u=>/^https?:\/\//.test(u||"")?esc(u):"";
+function ui(){document.documentElement.lang=L;document.documentElement.dir=L==="en"?"ltr":"rtl";
+ $("ttl").textContent=t("ttl");$("tj").textContent=t("jobs");$("to").textContent=t("orgs");$("q").placeholder=t("search");
+ $("prov").innerHTML=`<option value="">${t("all")}</option>`+PROVS.map(p=>`<option>${p}</option>`).join("");
+ $("tj").className=tab==="jobs"?"on":"";$("to").className=tab==="orgs"?"on":"";$("bar").style.display=tab==="jobs"?"flex":"none";$("lang").value=L;load()}
+async function load(){const box=$("list");if(window.extraLoad&&tab!=="jobs"&&tab!=="orgs")return extraLoad(tab,box);
+ if(tab==="jobs"){const d=await(await fetch(`/api/jobs?q=${encodeURIComponent($("q").value)}&province=${encodeURIComponent($("prov").value)}`)).json();
+  box.innerHTML=d.length?d.map(j=>`<div class="card" onclick="job(${j.id})">${logo(j)}<div><div class="t">${esc(j.title)}</div><div class="m">${esc(j.org_name)} · ${val(j.province)}</div>
+  <div class="m">${j.is_demo?`<span class="badge demo">${t("demo")}</span>`:""}<span class="badge s-${j.status}">${t(j.status)}</span>${t("dl")}: ${val(j.deadline)}</div></div></div>`).join(""):`<p>${t("none")}</p>`}
+ else{const d=await(await fetch("/api/organizations")).json();
+  box.innerHTML=d.map(o=>`<div class="card" onclick="org(${o.id})">${logo(o)}<div><div class="t">${esc(o.name)}</div><div class="m">${val(o.category)} · ${val(o.hq)}</div>
+  <div class="m">${o.is_demo?`<span class="badge demo">${t("demo")}</span>`:""}${t("vac")}: ${o.open_jobs}</div></div></div>`).join("")}}
+async function job(id){const j=await(await fetch("/api/jobs/"+id)).json();const a=safeUrl(j.apply_url);
+ $("dlg").innerHTML=`<div style="display:flex;gap:10px">${logo(j)}<div><div class="t">${esc(j.title)}</div><div class="m">${esc(j.org_name)}</div></div></div>
+ <p class="m"><span class="badge s-${j.status}">${t(j.status)}</span>${j.is_demo?`<span class="badge demo">${t("demo")}</span>`:""}</p>
+ <p>${t("loc")}: ${val(j.province)}<br>${t("cat")}: ${val(j.category)}<br>${t("edu")}: ${val(j.education)}<br>${t("exp")}: ${val(j.experience)}<br>${t("lang")}: ${val(j.languages)}<br>${t("skills")}: ${val(j.skills)}<br>${t("sal")}: ${val(j.salary)}<br>${t("dl")}: ${val(j.deadline)}</p>
+ <p>${t("desc")}: ${val(j.description)}</p>${a?`<a class="btn" href="${a}" target="_blank" rel="noopener">${t("apply")}</a>`:""} <button onclick="dlg.close()">✕</button>`;$("dlg").showModal()}
+async function org(id){const o=await(await fetch("/api/organizations/"+id)).json();const w=safeUrl(o.website);
+ $("dlg").innerHTML=`<div style="display:flex;gap:10px">${logo(o)}<div><div class="t">${esc(o.name)}</div><div class="m">${val(o.category)}</div></div></div>
+ <p>${val(o.description)}<br>${t("loc")}: ${val(o.hq)}</p>${w?`<a class="btn" href="${w}" target="_blank" rel="noopener">${t("site")}</a>`:""} <button onclick="dlg.close()">✕</button>`;$("dlg").showModal()}
+$("lang").onchange=e=>{L=e.target.value;localStorage.lang=L;ui()};
+$("tj").onclick=()=>{tab="jobs";ui()};$("to").onclick=()=>{tab="orgs";ui()};
+$("q").oninput=()=>load();$("prov").onchange=()=>load();ui();
+</script><script src="/account.js"></script><script src="/employer.js"></script></body></html>
