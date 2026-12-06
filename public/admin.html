@@ -10,20 +10,34 @@ button,input{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid va
 </style></head><body><main>
 <h2>Admin</h2>
 <div><input id="tk" type="password" placeholder="ADMIN_TOKEN" style="width:60%"> <button id="go">Open</button></div>
-<div class="tabs" id="tabs" hidden><button data-t="claims">Employer requests</button><button data-t="jobs">Pending vacancies</button><button data-t="dash">Dashboard</button><button data-t="scan">Scans</button></div>
+<div class="tabs" id="tabs" hidden><button data-t="claims">Employer requests</button><button data-t="jobs">All vacancies</button><button data-t="dash">Dashboard</button><button data-t="scan">Scans</button></div>
 <div id="out"></div>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let T=sessionStorage.adm||"";
+const link=u=>{try{const x=new URL(u);return x.protocol==="https:"?x.href:""}catch{return""}};
+const date=v=>v?esc(String(v).slice(0,10)):"Not specified";
 const api=async(p,o={})=>{const r=await fetch(p,{...o,headers:{authorization:"Bearer "+T,"content-type":"application/json"}});let d=null;try{d=await r.json()}catch{}return{s:r.status,d}};
 async function show(k){document.querySelectorAll("#tabs button").forEach(b=>b.className=b.dataset.t===k?"on":"");const o=$("out");
  if(k==="claims"){const r=await api("/api/admin/claims");if(r.s===401){o.innerHTML='<p class="no">Wrong token</p>';return}
   o.innerHTML=r.d.map(c=>`<div class="card"><b>${esc(c.org_name)}</b> <span class="m">${esc(c.website)}</span><br>Requested by: ${esc(c.user_email)} · contact: ${esc(c.contact_email)} ${c.phone?"· "+esc(c.phone):""}<br>
   Email domain matches website: <b class="${c.email_domain_match?"ok":"no"}">${c.email_domain_match?"YES":"NO"}</b> · Organization status: ${esc(c.verification_status)}<br><span class="m">${esc(c.message)}</span><br>
   <button data-c="${c.id}" data-d="approve">Approve</button> <button data-c="${c.id}" data-d="reject">Reject</button></div>`).join("")||"<p>No pending requests.</p>"}
- if(k==="jobs"){const r=await api("/api/admin/jobs?status=pending_review");
-  o.innerHTML=r.d.map(j=>`<div class="card"><b>${esc(j.title)}</b> — ${esc(j.org_name)}<div class="m">${esc(j.province)} · ${esc(j.employment_type)} · deadline ${esc(j.deadline)} · apply: ${esc(j.apply_url||j.apply_email)}</div><pre>${esc(j.description)}</pre>
-  <button data-j="${j.id}" data-s="open">Approve &amp; publish</button> <button data-j="${j.id}" data-s="rejected">Reject</button></div>`).join("")||"<p>No vacancies waiting.</p>"}
+ if(k==="jobs"){const r=await api("/api/admin/jobs");
+  if(r.s!==200){o.innerHTML='<p class="no">Could not load vacancies: '+esc(r.s)+'</p>';return}
+  o.innerHTML=r.d.map(j=>{const apply=link(j.apply_url),source=link(j.source_url),site=link(j.org_website),careers=link(j.org_careers_url);
+   const method=apply?'Direct application link available':(source?'Official vacancy/source page — check application instructions there':'Application method not specified');
+   return `<div class="card">
+    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div><b style="font-size:1.05rem">${esc(j.title)}</b><div>${esc(j.org_name)}</div></div><span class="m">${esc(j.status)}</span></div>
+    <div class="m" style="margin:8px 0">Published: <b>${date(j.published_at)}</b> · Deadline: <b>${date(j.deadline)}</b></div>
+    <div>Location: ${esc(j.province||"Not specified")} · Type: ${esc(j.employment_type||"Not specified")}</div>
+    <p><b>Application method:</b> ${method}</p>
+    <p><b>Apply URL:</b> ${apply?`<a href="${apply}" target="_blank" rel="noopener">Open application</a>`:"Not specified"}</p>
+    <p><b>Organization website:</b> ${site?`<a href="${site}" target="_blank" rel="noopener">${esc(site)}</a>`:"Not specified"}</p>
+    <p><b>Careers page:</b> ${careers?`<a href="${careers}" target="_blank" rel="noopener">Open careers page</a>`:"Not specified"} · <b>Vacancy source:</b> ${source?`<a href="${source}" target="_blank" rel="noopener">Open source</a>`:"Not specified"}</p>
+    <pre>${esc(j.description||"No description available")}</pre>
+    <button data-j="${j.id}" data-s="open">Approve &amp; publish</button> <button data-j="${j.id}" data-s="under_verification">Under verification</button> <button data-j="${j.id}" data-s="expired">Mark expired</button> <button data-j="${j.id}" data-s="rejected">Reject</button>
+   </div>`}).join("")||"<p>No vacancies registered.</p>"}
  if(k==="dash"){const r=await api("/api/admin/dashboard");o.innerHTML=`<div class="card"><pre>${esc(JSON.stringify(r.d,null,2))}</pre></div><button id="lg">Scan logos now</button>`;$("lg").onclick=async()=>{await api("/api/admin/logos/scan",{method:"POST"});show("dash")}}
  if(k==="scan"){o.innerHTML='<button id="rs">Run scan now</button><div id="lg2"></div>';$("rs").onclick=async()=>{await api("/api/admin/scan",{method:"POST"});show("scan")};const r=await api("/api/admin/logs");$("lg2").innerHTML=r.d.map(l=>`<div class="card m">${esc(l.started_at)} · org ${l.org_id} · <b>${esc(l.result)}</b> · ${esc(l.message)}</div>`).join("")}
 
