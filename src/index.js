@@ -220,11 +220,21 @@ async function scanOrg(env, org) {
         } catch { reviewed++; continue; }
       }
       const body=cleanHtml(detailHtml), h1=detailHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i), titleTag=detailHtml.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
-      const title=cleanHtml(item.rowOnly ? item.title : item.structured?(h1?.[1]||titleTag?.[1]||item.title):(h1?.[1]||titleTag?.[1]||item.title)).slice(0,240), description=(item.description||body).slice(0,4000);
-      const rowDates=[...String(item.description||"").matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map(x=>x[1]);
-      const scopedText = (item.inline || item.rowOnly) ? (item.description || "") : body;
-      const dateSource = item.rowOnly ? (item.sectionHtml || item.description || "") : detailHtml;
-      let deadline=item.deadline||findDeadline(item.description||"")||findDeadline(scopedText)||extractHtmlDate(dateSource,"deadline")||null;
+      const title=cleanHtml(item.rowOnly ? item.title : item.structured?(h1?.[1]||titleTag?.[1]||item.title):(h1?.[1]||titleTag?.[1]||item.title)).slice(0,240);
+      let scopedDescription = item.description || body;
+      // Keep row/card descriptions inside their own visible vacancy content.
+      // Some employer templates append the next vacancy's hidden teaser after this marker.
+      if (item.rowOnly) {
+        const activeEnd = scopedDescription.search(/open\s+for\s+applications\b/i);
+        if (activeEnd >= 0) scopedDescription = scopedDescription.slice(0, activeEnd + "Open for Applications".length);
+        const nextRef = scopedDescription.search(/\bVA-[A-Z0-9-]+\b/i);
+        if (nextRef >= 0) scopedDescription = scopedDescription.slice(0, nextRef).trim();
+      }
+      const description = scopedDescription.slice(0,4000);
+      const rowDates=[...String(scopedDescription).matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map(x=>x[1]);
+      const scopedText = (item.inline || item.rowOnly) ? scopedDescription : body;
+      const dateSource = item.rowOnly ? scopedDescription : detailHtml;
+      let deadline=item.deadline||findDeadline(scopedDescription)||findDeadline(scopedText)||extractHtmlDate(dateSource,"deadline")||null;
       const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       const normOrg = cleanHtml(org.name).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       if (normTitle === normOrg || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) continue;
@@ -257,7 +267,7 @@ async function scanOrg(env, org) {
         } catch {}
       }
       if (!deadline) deadline=findDeadline(applyBody)||extractHtmlDate(applyBody,"deadline")||null;
-      const published=item.published||findPublished(item.description||"")||findPublished(scopedText)||extractHtmlDate(dateSource,"published")||findPublished(applyBody)||extractHtmlDate(applyBody,"published")||null;
+      const published=item.published||findPublished(scopedDescription)||findPublished(scopedText)||extractHtmlDate(dateSource,"published")||findPublished(applyBody)||extractHtmlDate(applyBody,"published")||null;
       const status=item.structured&&deadline&&org.verification_status==="verified"?"open":"under_verification";
       const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=? OR (org_id=? AND lower(title)=lower(?) AND (source_url=? OR source_url LIKE ?)) LIMIT 1")
         .bind(fp,org.id,title,url.href.split("#")[0],url.href.split("#")[0]+"#%").first();
@@ -316,7 +326,7 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const releaseKey = "scanner-release:2026-12-06-row-isolation-v6";
+          const releaseKey = "scanner-release:2026-12-06-row-isolation-v7";
           const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
           if (!release) {
             const queuedAt = "queued:" + new Date().toISOString();
