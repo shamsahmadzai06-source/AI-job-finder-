@@ -138,7 +138,8 @@ async function scanOrg(env, org) {
       }
       const body=cleanHtml(detailHtml), h1=detailHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i), titleTag=detailHtml.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
       const title=cleanHtml(item.structured?(h1?.[1]||titleTag?.[1]||item.title):(item.title||h1?.[1]||titleTag?.[1])).slice(0,240), description=(item.description||body).slice(0,4000);
-      const deadline=item.deadline||findDeadline(body);
+      const rowDates=[...String(item.description||"").matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map(x=>x[1]);
+      const deadline=item.deadline||findDeadline(item.description||"")||findDeadline(body)||rowDates.at(-1)||null;
       const fp=String(org.id)+"|"+title+"|"+detailUrl.toLowerCase();
       if (deadline && deadline<today()) {
         await env.DB.prepare("UPDATE jobs SET deadline=?,status='expired',last_verified_at=? WHERE fingerprint=?").bind(deadline,started,fp).run();
