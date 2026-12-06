@@ -66,6 +66,8 @@ function parseDateValue(v, monthFirst = false) {
   let m = String(v).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (m) return m[1]+"-"+String(m[2]).padStart(2,"0")+"-"+String(m[3]).padStart(2,"0");
   let day, monthName, year;
+  m = String(v).match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/);
+  if(m){day=+m[1];const month=+m[2];year=m[3];if(day>=1&&day<=31&&month>=1&&month<=12)return year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");}
   m = String(v).match(/^(\d{1,2})\s+([A-Za-z]{3,9}),?\s+(\d{4})$/);
   if(m){day=+m[1];monthName=m[2];year=m[3];}
   else {m=String(v).match(/^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/);if(m){monthName=m[1];day=+m[2];year=m[3];}}
@@ -87,8 +89,15 @@ function findDeadline(text) {
 }
 function findPublished(text) {
   const s=cleanHtml(text);
-  const re=/\b(?:announcement\s+date|date\s+announced|posted\s+on|published\s+on|date\s+posted)\b[^.]{0,45}?(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i;
+  const re=/\b(?:announcement\s+date|announce\s+date|date\s+announced|opening\s+date|date\s+of\s+announcement|posted\s+on|published\s+on|date\s+posted|publication\s+date)\b[^.]{0,65}?(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i;
   const m=s.match(re); return m?parseDateValue(m[1],false):null;
+}
+function findApplyEmail(text) {
+  const s=cleanHtml(text);
+  const section=s.match(/(?:procedure\s+for\s+submission\s+of\s+applications|how\s+to\s+apply|application\s+procedure|submit\s+your\s+application)([\s\S]{0,1800})/i);
+  const scope=section?section[1]:s;
+  const matches=scope.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig)||[];
+  return matches[0]||null;
 }
 async function scanOrg(env, org) {
   const started = new Date().toISOString();
@@ -190,13 +199,17 @@ async function scanOrg(env, org) {
           try { apply=new URL(a[2],detailUrl).href; break; } catch {}
         }
       }
+      if (!apply) {
+        const email=findApplyEmail(body);
+        if (email) apply="mailto:"+email;
+      }
       const status=item.structured&&deadline&&org.verification_status==="verified"?"open":"under_verification";
       const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=?").bind(fp).first();
       ex?updated++:added++;
       await env.DB.prepare(`INSERT INTO jobs (org_id,title,published_at,deadline,description,apply_url,source_url,status,last_verified_at,is_demo,fingerprint)
         VALUES (?,?,?,?,?,?,?,?,?,0,?)
         ON CONFLICT(fingerprint) DO UPDATE SET deadline=excluded.deadline,status=excluded.status,
-        description=excluded.description,apply_url=COALESCE(excluded.apply_url,jobs.apply_url),last_verified_at=excluded.last_verified_at`)
+        description=excluded.description,published_at=COALESCE(excluded.published_at,jobs.published_at),apply_url=COALESCE(excluded.apply_url,jobs.apply_url),last_verified_at=excluded.last_verified_at`)
         .bind(org.id,title,item.published||findPublished(item.description||"")||findPublished(body)||null,deadline,description,apply,detailUrl,status,started,fp).run();
       if(status==="pending_review") reviewed++;
       found++;
