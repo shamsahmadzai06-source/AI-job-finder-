@@ -179,10 +179,19 @@ const nextCron = () => { const d = new Date(); d.setUTCMinutes(0, 0, 0); do d.se
 const cap = (o, n = 500) => typeof o === "string" ? o.slice(0, n) : o;
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const u = new URL(req.url), p = u.searchParams, path = u.pathname;
     try {
-      if (path === "/api/jobs") return json(await listJobs(env, p));
+      if (path === "/api/jobs") {
+        // Kick off the first source scan automatically after a fresh deployment/database seed.
+        // A guarded timestamp prevents every visitor from starting a duplicate scan.
+        if (ctx?.waitUntil) {
+          const queuedAt = new Date().toISOString();
+          const queued = await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE last_scan_at IS NULL AND careers_url IS NOT NULL AND is_demo=0").bind("queued:" + queuedAt).run();
+          if ((queued.meta?.changes || 0) > 0) ctx.waitUntil(runScan(env, 25));
+        }
+        return json(await listJobs(env, p));
+      }
       let m;
       if ((m = path.match(/^\/api\/jobs\/(\d+)$/))) {
         const j = await env.DB.prepare("SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status FROM jobs j JOIN organizations o ON o.id=j.org_id WHERE j.id=?").bind(m[1]).first();
