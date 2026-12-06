@@ -102,7 +102,7 @@ async function runLogos(env, limit = 10) {
       found++;
       if (r.status === "favicon") fallback++;
     } else {
-      await env.DB.prepare("UPDATE organizations SET logo_url=NULL, logo_status='placeholder', last_scan_at=? WHERE id=?").bind(new Date().toISOString(), o.id).run();
+      await env.DB.prepare("UPDATE organizations SET logo_status=CASE WHEN logo_url IS NOT NULL THEN 'favicon' ELSE 'placeholder' END, last_scan_at=? WHERE id=?").bind(new Date().toISOString(), o.id).run();
       missing++;
     }
   }
@@ -201,7 +201,7 @@ export default {
             (SELECT MAX(started_at) FROM scan_logs) last_scan`).first();
           return json({ ...d, next_scheduled_scan: nextCron() });
         }
-        if (path === "/api/admin/logos/scan" && req.method === "POST") return json({ checked: await runLogos(env, 10) });
+        if (path === "/api/admin/logos/scan" && req.method === "POST") return json(await runLogos(env, 25));
         let am;
         if ((am = path.match(/^\/api\/admin\/organizations\/(\d+)$/)) && req.method === "POST") {
           const b = await req.json().catch(() => ({}));
