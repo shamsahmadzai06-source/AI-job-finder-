@@ -255,7 +255,7 @@ export default {
         if (path === "/api/recommendations") {
           const row = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=?").bind(me.id).first();
           const prof = row ? JSON.parse(row.data) : {};
-          const { results } = await env.DB.prepare(`SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status FROM jobs j JOIN organizations o ON o.id=j.org_id
+          const { results } = await env.DB.prepare(`SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id
             WHERE (j.deadline IS NULL OR j.deadline>=?) AND j.status NOT IN ('expired','filled','rejected','source_unavailable','pending_review') ORDER BY j.published_at DESC LIMIT 300`).bind(today()).all();
           const out = results.map(j => ({ ...j, status: computeStatus(j), match: matchJob(prof, j) })).filter(j => j.match.score !== null).sort((a, b) => b.match.score - a.match.score).slice(0, 20);
           return json(out);
