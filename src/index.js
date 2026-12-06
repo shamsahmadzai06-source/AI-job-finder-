@@ -98,6 +98,32 @@ function findPublished(text) {
   const re=/\b(?:announcement\s+date|announce\s+date|date\s+announced|opening\s+date|date\s+of\s+announcement|date\s+of\s+advertisement|advertisement\s+date|date\s+of\s+posting|posting\s+date|posted\s+date|date\s+posted|posted\s+on|published\s+on|publication\s+date|issue\s+date|advertised\s+on)\b[^.\n]{0,100}?(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i;
   const m=s.match(re); return m?parseDateValue(m[1],false):null;
 }
+function extractHtmlDate(html, kind) {
+  const source = String(html || "");
+  const labels = kind === "deadline"
+    ? /(?:application\s+deadline|closing\s+date|last\s+date\s+to\s+apply|apply\s+before|applications?\s+close|valid\s+through|valid\s+until|expiry\s+date|expires?)/i
+    : /(?:date\s+posted|posted\s+on|posting\s+date|published\s+on|publication\s+date|date\s+of\s+announcement|announcement\s+date|advertisement\s+date|date\s+of\s+advertisement|advertised\s+on|date\s+issued)/i;
+  const datePattern = /(20\d{2}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/;
+  const metaNames = kind === "deadline"
+    ? /(?:validthrough|valid_through|closingdate|closing_date|applicationdeadline|application_deadline|expires)/
+    : /(?:datepublished|date_published|dateposted|date_posted|article:published_time|published_time)/;
+  for (const m of source.matchAll(/<(?:meta|time)\b([^>]*)>/gi)) {
+    const attrs = m[1];
+    const key = (attrs.match(/(?:name|property|itemprop)\s*=\s*["']([^"']+)["']/i)?.[1] || "").toLowerCase();
+    const value = attrs.match(/(?:content|datetime)\s*=\s*["']([^"']+)["']/i)?.[1];
+    if (value && (metaNames.test(key) || (kind === "deadline" && /validThrough/i.test(attrs)))) {
+      const parsed = parseDateValue(value.slice(0, 10)) || parseDateValue(value);
+      if (parsed) return parsed;
+    }
+  }
+  const text = cleanHtml(source);
+  for (const m of text.matchAll(new RegExp(labels.source + "[^\\n.]{0,140}?" + datePattern.source, "gi"))) {
+    const date = m[0].match(datePattern)?.[0];
+    const parsed = parseDateValue(date, kind === "deadline" && /expires?|expiry|valid through/i.test(m[0]));
+    if (parsed) return parsed;
+  }
+  return null;
+}
 function findApplyEmail(text) {
   const s=cleanHtml(text);
   const section=s.match(/(?:procedure\s+for\s+submission\s+of\s+applications|how\s+to\s+apply|application\s+procedure|submit\s+your\s+application)([\s\S]{0,1800})/i);
@@ -194,7 +220,8 @@ async function scanOrg(env, org) {
       const body=cleanHtml(detailHtml), h1=detailHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i), titleTag=detailHtml.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
       const title=cleanHtml(item.inline ? item.title : item.structured?(h1?.[1]||titleTag?.[1]||item.title):(item.title||h1?.[1]||titleTag?.[1])).slice(0,240), description=(item.description||body).slice(0,4000);
       const rowDates=[...String(item.description||"").matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map(x=>x[1]);
-      let deadline=item.deadline||findDeadline(item.description||"")||findDeadline(body)||null;
+      const scopedText = (item.inline || item.rowOnly) ? (item.description || "") : body;
+      let deadline=item.deadline||findDeadline(item.description||"")||findDeadline(scopedText)||extractHtmlDate(detailHtml,"deadline")||null;
       const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       const normOrg = cleanHtml(org.name).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       if (normTitle === normOrg || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) continue;
@@ -226,8 +253,8 @@ async function scanOrg(env, org) {
           }
         } catch {}
       }
-      if (!deadline) deadline=findDeadline(applyBody)||null;
-      const published=item.published||findPublished(item.description||"")||findPublished(body)||findPublished(applyBody)||null;
+      if (!deadline) deadline=findDeadline(applyBody)||extractHtmlDate(applyBody,"deadline")||null;
+      const published=item.published||findPublished(item.description||"")||findPublished(scopedText)||extractHtmlDate(detailHtml,"published")||findPublished(applyBody)||extractHtmlDate(applyBody,"published")||null;
       const status=item.structured&&deadline&&org.verification_status==="verified"?"open":"under_verification";
       const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=?").bind(fp).first();
       ex?updated++:added++;
