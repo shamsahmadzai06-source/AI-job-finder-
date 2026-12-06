@@ -12,14 +12,16 @@ async function get(url) {
   return html;
 }
 function findCardMeta(html, start, end) {
-  const context = html.slice(Math.max(0,start-1800),Math.min(html.length,end+1800));
-  const text = plain(context);
+  const from = Math.max(0,start-1400), context = html.slice(from,Math.min(html.length,end+1400));
+  const text = plain(context), anchorPos = plain(context.slice(0,start-from)).length;
   const patterns = [...text.matchAll(/([^•|]{2,130}?)\s*[•|]\s*(Full[\s-]?Time|Part[\s-]?Time|Contract|Internship|Daily|Temporary)/gi)];
-  const org = patterns.length ? patterns[patterns.length-1][1].trim() : null;
-  const province = PROVINCES.find(p => text.toLowerCase().includes(p.toLowerCase())) || null;
-  const deadline = (text.match(/\b20\d{2}-\d{2}-\d{2}\b/g) || []).slice(-1)[0] || null;
-  const type = patterns.length ? patterns[patterns.length-1][2].replace(/[\s-]+/g,"-").toLowerCase() : null;
-  return {org,province,deadline,type};
+  const nearest = list => list.sort((a,b)=>Math.abs(a.index-anchorPos)-Math.abs(b.index-anchorPos))[0];
+  const match = nearest(patterns);
+  const provinceMatches = PROVINCES.map(p=>({p,index:text.toLowerCase().indexOf(p.toLowerCase())})).filter(x=>x.index>=0);
+  const province = nearest(provinceMatches)?.p || null;
+  const dates = [...text.matchAll(/\b20\d{2}-\d{2}-\d{2}\b/g)];
+  const deadline = nearest(dates)?.[0] || null;
+  return {org:match?.[1]?.trim()||null,province,deadline,type:match?.[2]?.replace(/[\s-]+/g,"-").toLowerCase()||null};
 }
 function parseDetail(html, fallbackTitle) {
   const title = plain((html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)||[])[1]) ||
