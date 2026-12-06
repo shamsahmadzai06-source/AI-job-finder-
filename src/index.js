@@ -63,7 +63,7 @@ function sameOfficialHost(candidate, official) {
 }
 function findDeadline(text) {
   const patterns = [
-    /\b(?:deadline|closing date|apply before|applications close|last date)\b[^0-9]{0,35}(\d{4}-\d{2}-\d{2})/i,
+    /\b(?:deadline|closing date|apply before|applications close|last date|expired on|expiry date|closes)\b[^0-9]{0,35}(\d{4}-\d{2}-\d{2})/i,
     /\b(?:deadline|closing date|apply before|applications close|last date)\b[^0-9]{0,35}(\d{1,2}[/. -]\d{1,2}[/. -]\d{4})/i
   ];
   for (const re of patterns) {
@@ -90,7 +90,7 @@ async function scanOrg(env, org) {
       if (!item.title || !item.url || !sameOfficialHost(item.url, org.website || url.origin)) return;
       const title = cleanHtml(item.title).slice(0,240);
       if (title.length < 5 || !/(vacan|job|position|officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|وظیف|استخدام)/i.test(title + " " + (item.description || ""))) return;
-      candidates.set(item.url.split("#")[0], { ...item, title });
+      candidates.set(item.rowOnly ? item.url : item.url.split("#")[0], { ...item, title });
     };
     for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
       let data; try { data = JSON.parse(m[1]); } catch { continue; }
