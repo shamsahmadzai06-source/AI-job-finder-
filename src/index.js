@@ -344,7 +344,7 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const releaseKey = "scanner-release:2026-12-06-retain-expired-ministry-posts-v12";
+          const releaseKey = "scanner-release:2026-12-06-ministry-dedicated-vacancy-page-v13";
           const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
           if (!release) {
             const queuedAt = "queued:" + new Date().toISOString();
