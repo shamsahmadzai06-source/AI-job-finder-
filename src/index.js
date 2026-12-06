@@ -173,6 +173,24 @@ async function scanOrg(env, org) {
       const candidateKey = item.rowOnly ? item.url.split("#")[0] + "#" + norm(title) : item.url.split("#")[0];
       candidates.set(candidateKey, { ...item, title });
     };
+    // Ministry of Economy uses vacancy cards embedded on its homepage.
+    // The dedicated /Vacancy-card index currently renders an empty list, while
+    // homepage cards contain the individual detail URLs and full descriptions.
+    const vacancyCardStarts=[...html.matchAll(/<div class="w-full animate-in fade-in duration-500"/gi)];
+    for(let vi=0;vi<vacancyCardStarts.length;vi++){
+      const start=vacancyCardStarts[vi].index;
+      const end=vi+1<vacancyCardStarts.length?vacancyCardStarts[vi+1].index:Math.min(html.length,start+30000);
+      const card=html.slice(start,end);
+      const link=card.match(/href=["']([^"']*\/Vacancy-card\/[0-9a-f-]{36})["']/i);
+      if(!link) continue;
+      let target; try{target=new URL(link[1],url).href;}catch{continue;}
+      const heading=card.match(/<h[2-5]\\b[^>]*>([\\s\\S]*?)<\\/h[2-5]>/i);
+      const overlay=card.match(/<p[^>]*class=["'][^"']*truncate[^"']*["'][^>]*>([\\s\\S]*?)<\\/p>/i);
+      const imageAlt=card.match(/<img\\b[^>]*alt=["']([^"']+)["']/i);
+      const title=cleanHtml(heading?.[1]||overlay?.[1]||imageAlt?.[1]||"");
+      if(!title || title.length<5) continue;
+      add({title,url:target,description:cleanHtml(card),sectionHtml:card,structured:false,rowOnly:true,inline:true,apply:target});
+    }
     for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
       let data; try { data = JSON.parse(m[1]); } catch { continue; }
       const queue = [].concat(data);
@@ -344,7 +362,7 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const releaseKey = "scanner-release:2026-12-06-ministry-dedicated-vacancy-page-v13";
+          const releaseKey = "scanner-release:2026-12-06-ministry-homepage-vacancy-cards-v14";
           const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
           if (!release) {
             const queuedAt = "queued:" + new Date().toISOString();
