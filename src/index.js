@@ -115,20 +115,21 @@ async function scanOrg(env, org) {
       if (!sameOfficialHost(target,org.website||url.origin)) continue;
       if (!candidates.has(target)) add({title:label,url:target,description:"",structured:false});
     }
-    // Read vacancy cards that publish job titles as headings without individual links.
-    for (const marker of html.matchAll(/(?:Active Opening|Current Opening|Open Position)\b/gi)) {
-      const chunk = html.slice(marker.index, marker.index + 9000).split(/(?:Active Opening|Current Opening|Open Position|Position Filled|Archived Jobs)/i)[0];
-      const headingMatches = [...chunk.matchAll(/<h[2-5]\b[^>]*>([\s\S]*?)<\/h[2-5]>/gi)];
-      const titleCandidates = headingMatches.map(x => cleanHtml(x[1])).filter(t =>
-        t.length >= 7 && t.length <= 180 &&
-        /(?:officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|advisor|lead)/i.test(t) &&
-        !/(application form|apply now|active opening|job archive|career|vacanc)/i.test(t)
-      );
-      const title = titleCandidates[0];
-      if (!title) continue;
-      const code = chunk.match(/\b(VA-[A-Z0-9-]+)\b/i)?.[1] || "opening-" + marker.index;
-      const target = url.href.split("#")[0] + "#vacancy-" + code;
-      add({ title, url: target, description: cleanHtml(chunk), deadline: findDeadline(cleanHtml(chunk)), structured: false, rowOnly: true, inline: true });
+    // Extract job headings with their own nearby text; headings are often not linked.
+    const headings = [...html.matchAll(/<h[2-5]\b[^>]*>([\s\S]*?)<\/h[2-5]>/gi)];
+    for (let hi = 0; hi < headings.length; hi++) {
+      const title = cleanHtml(headings[hi][1]);
+      if (title.length < 7 || title.length > 180 ||
+          !/(officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|advisor|lead)/i.test(title) ||
+          /(application form|apply now|active opening|job archive|career|vacanc|organization of future society)/i.test(title)) continue;
+      const start = headings[hi].index + headings[hi][0].length;
+      const end = hi + 1 < headings.length ? headings[hi + 1].index : Math.min(html.length, start + 7000);
+      const section = html.slice(start, Math.min(end, start + 7000));
+      const sectionText = cleanHtml(section);
+      if (/(filled on|completed successfully|position filled|closed|expired)/i.test(sectionText)) continue;
+      if (!/(open for applications|apply to|submit application|deadline|closing date|apply now)/i.test(sectionText)) continue;
+      const code = section.match(/\b(VA-[A-Z0-9-]+)\b/i)?.[1] || "heading-" + headings[hi].index;
+      add({ title, url: url.href.split("#")[0] + "#vacancy-" + code, description: sectionText, deadline: findDeadline(sectionText), structured: false, rowOnly: true, inline: true });
     }
     // Read table-based vacancy boards in addition to linked cards and JSON-LD.
     for (const row of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
@@ -194,7 +195,7 @@ async function scanOrg(env, org) {
 }
 async function runScan(env, limit = 10) {
   const { results } = await env.DB.prepare(`SELECT * FROM organizations WHERE verification_status IN ('verified','unverified') AND careers_url IS NOT NULL AND is_demo=0
-    ORDER BY COALESCE(last_scan_at,'') ASC LIMIT ?`).bind(limit).all();
+    ORDER BY CASE WHEN last_scan_at LIKE 'queued:%' THEN 0 WHEN last_scan_at IS NULL THEN 1 ELSE 2 END, COALESCE(last_scan_at,'') ASC LIMIT ?`).bind(limit).all();
   for (const o of results) await scanOrg(env, o);
   return results.length;
 }
