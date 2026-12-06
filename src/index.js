@@ -22,8 +22,8 @@ async function listJobs(env, p) {
     if (p.get(k)) { w.push(`${col} = ?`); b.push(p.get(k)); }
   if (p.get("include_expired") !== "1") { w.push("(j.deadline IS NULL OR j.deadline >= ?)"); b.push(today()); w.push("j.status NOT IN ('expired','filled','rejected')"); }
   const page = Math.max(1, +p.get("page") || 1), size = 20;
-  const sql = `SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status FROM jobs j JOIN organizations o ON o.id=j.org_id
-    ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY j.published_at DESC LIMIT ? OFFSET ?`;
+  const sql = `SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id
+    ${w.length ? "WHERE " + w.join(" AND ") + " AND " : "WHERE "} lower(j.title) NOT LIKE '%job application form%' AND lower(j.title) NOT LIKE '%organization of future society development%' ORDER BY j.published_at DESC LIMIT ? OFFSET ?`;
   const { results } = await env.DB.prepare(sql).bind(...b, size, (page - 1) * size).all();
   return results.map(j => ({ ...j, status: computeStatus(j) }));
 }
@@ -109,7 +109,7 @@ async function scanOrg(env, org) {
     }
     for (const m of html.matchAll(/<a\b([^>]*?)href\s*=\s*["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi)) {
       const href=m[2], label=cleanHtml(m[4]);
-      if (!/(job|vacan|career|position|officer|manager|assistant|coordinator|specialist|engineer|teacher|driver|وظیف|استخدام)/i.test(href+" "+label)) continue;
+      if (href.includes("#") || /(application form|online application|apply now|active vacancies|job archive|careers? portal)/i.test(label)) continue;\n      if (!/(job|vacan|career|position|officer|manager|assistant|coordinator|specialist|engineer|teacher|driver|وظیف|استخدام)/i.test(href+" "+label)) continue;
       let target; try { target=new URL(href,url).href; } catch { continue; }
       if (!sameOfficialHost(target,org.website||url.origin)) continue;
       if (!candidates.has(target)) add({title:label,url:target,description:"",structured:false});
@@ -218,7 +218,7 @@ export default {
       }
       let m;
       if ((m = path.match(/^\/api\/jobs\/(\d+)$/))) {
-        const j = await env.DB.prepare("SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status FROM jobs j JOIN organizations o ON o.id=j.org_id WHERE j.id=?").bind(m[1]).first();
+        const j = await env.DB.prepare("SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id WHERE j.id=?").bind(m[1]).first();
         return j && j.status !== "rejected" ? json({ ...j, status: computeStatus(j) }) : json({ error: "Not found" }, 404);
       }
       if (path === "/api/organizations") {
@@ -261,7 +261,7 @@ export default {
           return json(out);
         }
         if (path === "/api/saved") {
-          const { results } = await env.DB.prepare("SELECT j.*, o.name AS org_name, o.logo_url FROM saved_jobs s JOIN jobs j ON j.id=s.job_id JOIN organizations o ON o.id=j.org_id WHERE s.user_id=? ORDER BY s.saved_at DESC").bind(me.id).all();
+          const { results } = await env.DB.prepare("SELECT j.*, o.name AS org_name, o.logo_url, o.website FROM saved_jobs s JOIN jobs j ON j.id=s.job_id JOIN organizations o ON o.id=j.org_id WHERE s.user_id=? ORDER BY s.saved_at DESC").bind(me.id).all();
           return json(results.map(j => ({ ...j, status: computeStatus(j) })));
         }
         if (path === "/api/applications") {
