@@ -149,7 +149,8 @@ async function scanOrg(env, org) {
       // Never index an employer/page heading as a vacancy title.
       if (norm(title) === norm(org.name) || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) return;
       if (title.length < 5 || !/(vacan|job|position|officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|master trainer|finance|project|monitoring|field|وظیف|استخدام)/i.test(title)) return;
-      candidates.set(item.rowOnly ? item.url : item.url.split("#")[0], { ...item, title });
+      const candidateKey = item.rowOnly ? item.url.split("#")[0] + "#" + norm(title) : item.url.split("#")[0];
+      candidates.set(candidateKey, { ...item, title });
     };
     for (const m of html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
       let data; try { data = JSON.parse(m[1]); } catch { continue; }
@@ -190,7 +191,7 @@ async function scanOrg(env, org) {
       if (/(filled on|completed successfully|position filled|closed|expired)/i.test(sectionText)) continue;
       if (!/(open for applications|apply to|submit application|deadline|closing date|apply now)/i.test(sectionText)) continue;
       const code = section.match(/\b(VA-[A-Z0-9-]+)\b/i)?.[1] || "heading-" + headings[hi].index;
-      add({ title, url: url.href.split("#")[0] + "#vacancy-" + code, description: sectionText, deadline: findDeadline(sectionText), structured: false, rowOnly: true, inline: true });
+      add({ title, url: url.href.split("#")[0], description: sectionText, sectionHtml: section.slice(0, 7000), deadline: findDeadline(sectionText), structured: false, rowOnly: true, inline: true, vacancyCode: code });
     }
     // Read table-based vacancy boards in addition to linked cards and JSON-LD.
     for (const row of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
@@ -203,12 +204,13 @@ async function scanOrg(env, org) {
       let target=url.href; if(link){try{target=new URL(link[1],url).href;}catch{}}
       if (!sameOfficialHost(target,org.website||url.origin)) continue;
       const key=target+"#"+titleCell.toLowerCase().replace(/[^a-z0-9]+/g,"-");
-      add({title:titleCell,url:key,description:rowText,deadline:findDeadline(rowText),structured:false,rowOnly:true});
+      add({title:titleCell,url:url.href.split("#")[0],description:rowText,sectionHtml:rowHtml,deadline:findDeadline(rowText),structured:false,rowOnly:true,inline:true,vacancyCode:key});
     }
     let found=0,expired=0,added=0,updated=0,reviewed=0;
     for (const item of [...candidates.values()].slice(0,25)) {
-      let detailHtml=html, detailUrl=item.url;
-      if (!item.inline && (!item.structured || item.url!==url.href)) {
+      let detailHtml=item.rowOnly ? (item.sectionHtml || html) : html;
+      let detailUrl=item.rowOnly ? url.href.split("#")[0] : item.url;
+      if (!item.rowOnly && !item.inline && (!item.structured || item.url!==url.href)) {
         try {
           const du=new URL(item.url);
           if (!(await robotsAllows(du.origin,du.pathname))) { reviewed++; continue; }
@@ -218,10 +220,10 @@ async function scanOrg(env, org) {
         } catch { reviewed++; continue; }
       }
       const body=cleanHtml(detailHtml), h1=detailHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i), titleTag=detailHtml.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
-      const title=cleanHtml(item.inline ? item.title : item.structured?(h1?.[1]||titleTag?.[1]||item.title):(item.title||h1?.[1]||titleTag?.[1])).slice(0,240), description=(item.description||body).slice(0,4000);
+      const title=cleanHtml(item.rowOnly ? item.title : item.structured?(h1?.[1]||titleTag?.[1]||item.title):(h1?.[1]||titleTag?.[1]||item.title)).slice(0,240), description=(item.description||body).slice(0,4000);
       const rowDates=[...String(item.description||"").matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map(x=>x[1]);
       const scopedText = (item.inline || item.rowOnly) ? (item.description || "") : body;
-      const dateSource = item.rowOnly ? (item.description || "") : detailHtml;
+      const dateSource = item.rowOnly ? (item.sectionHtml || item.description || "") : detailHtml;
       let deadline=item.deadline||findDeadline(item.description||"")||findDeadline(scopedText)||extractHtmlDate(dateSource,"deadline")||null;
       const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       const normOrg = cleanHtml(org.name).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
@@ -257,13 +259,19 @@ async function scanOrg(env, org) {
       if (!deadline) deadline=findDeadline(applyBody)||extractHtmlDate(applyBody,"deadline")||null;
       const published=item.published||findPublished(item.description||"")||findPublished(scopedText)||extractHtmlDate(dateSource,"published")||findPublished(applyBody)||extractHtmlDate(applyBody,"published")||null;
       const status=item.structured&&deadline&&org.verification_status==="verified"?"open":"under_verification";
-      const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=?").bind(fp).first();
+      const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=? OR (org_id=? AND lower(title)=lower(?) AND (source_url=? OR source_url LIKE ?)) LIMIT 1")
+        .bind(fp,org.id,title,url.href.split("#")[0],url.href.split("#")[0]+"#%").first();
       ex?updated++:added++;
-      await env.DB.prepare(`INSERT INTO jobs (org_id,title,published_at,deadline,description,apply_url,source_url,status,last_verified_at,is_demo,fingerprint)
-        VALUES (?,?,?,?,?,?,?,?,?,0,?)
-        ON CONFLICT(fingerprint) DO UPDATE SET deadline=excluded.deadline,status=excluded.status,
-        description=excluded.description,published_at=COALESCE(excluded.published_at,jobs.published_at),apply_url=COALESCE(excluded.apply_url,jobs.apply_url),last_verified_at=excluded.last_verified_at`)
-        .bind(org.id,title,published,deadline,description,apply,detailUrl,status,started,fp).run();
+      if (ex) {
+        await env.DB.prepare("UPDATE jobs SET title=?,published_at=COALESCE(?,published_at),deadline=?,description=?,apply_url=COALESCE(?,apply_url),source_url=?,status=?,last_verified_at=?,fingerprint=? WHERE id=?")
+          .bind(title,published,deadline,description,apply,detailUrl,status,started,fp,ex.id).run();
+      } else {
+        await env.DB.prepare(`INSERT INTO jobs (org_id,title,published_at,deadline,description,apply_url,source_url,status,last_verified_at,is_demo,fingerprint)
+          VALUES (?,?,?,?,?,?,?,?,?,0,?)
+          ON CONFLICT(fingerprint) DO UPDATE SET deadline=excluded.deadline,status=excluded.status,
+          description=excluded.description,published_at=COALESCE(excluded.published_at,jobs.published_at),apply_url=COALESCE(excluded.apply_url,jobs.apply_url),last_verified_at=excluded.last_verified_at`)
+          .bind(org.id,title,published,deadline,description,apply,detailUrl,status,started,fp).run();
+      }
       if(status==="pending_review") reviewed++;
       found++;
     }
