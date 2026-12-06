@@ -1,0 +1,231 @@
+import { signup, login, logout, authUser } from "./auth.js";
+import { matchJob, completeness } from "./match.js";
+import { discoverLogo } from "./logo.js";
+import { employer, adminClaims } from "./employer.js";
+const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+const today = () => new Date().toISOString().slice(0, 10);
+
+function computeStatus(j) {
+  if (["filled", "source_unavailable", "pending_review", "rejected"].includes(j.status)) return j.status;
+  if (!j.deadline) return j.status === "open" ? "open" : "under_verification";
+  const d = (new Date(j.deadline) - new Date(today())) / 864e5;
+  if (d < 0) return "expired";
+  if (d <= 7) return "closing_soon";
+  return j.status === "under_verification" ? "under_verification" : "open";
+}
+
+async function listJobs(env, p) {
+  const w = [], b = [];
+  const q = p.get("q"); if (q) { w.push("(j.title LIKE ? OR o.name LIKE ?)"); b.push(`%${q}%`, `%${q}%`); }
+  for (const [k, col] of [["province", "j.province"], ["category", "j.category"], ["type", "j.employment_type"], ["org", "j.org_id"]])
+    if (p.get(k)) { w.push(`${col} = ?`); b.push(p.get(k)); }
+  if (p.get("include_expired") !== "1") { w.push("(j.deadline IS NULL OR j.deadline >= ?)"); b.push(today()); w.push("j.status NOT IN ('expired','filled','rejected','pending_review')"); }
+  const page = Math.max(1, +p.get("page") || 1), size = 20;
+  const sql = `SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status FROM jobs j JOIN organizations o ON o.id=j.org_id
+    ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY j.published_at DESC LIMIT ? OFFSET ?`;
+  const { results } = await env.DB.prepare(sql).bind(...b, size, (page - 1) * size).all();
+  return results.map(j => ({ ...j, status: computeStatus(j) }));
+}
+
+// Scanner: real fetches only. Orgs without a verified careers_url are skipped, never faked.
+async function robotsAllows(base, path) {
+  try {
+    const r = await fetch(new URL("/robots.txt", base), { headers: { "user-agent": "AIJobFinderAF/1.0" } });
+    if (!r.ok) return true;
+    let applies = false;
+    for (const line of (await r.text()).split("\n")) {
+      const l = line.trim();
+      if (/^user-agent:\s*\*/i.test(l)) applies = true;
+      else if (/^user-agent:/i.test(l)) applies = false;
+      else if (applies && /^disallow:/i.test(l)) {
+        const rule = l.split(":")[1]?.trim();
+        if (rule && path.startsWith(rule)) return false;
+      }
+    }
+    return true;
+  } catch { return true; }
+}
+
+async function scanOrg(env, org) {
+  const started = new Date().toISOString();
+  const log = (result, found, message, a = 0, u = 0, x = 0) => env.DB.prepare("INSERT INTO scan_logs (org_id,started_at,result,found,message,new_count,updated_count,expired_count) VALUES (?,?,?,?,?,?,?,?)").bind(org.id, started, result, found, message, a, u, x).run();
+  try {
+    const url = new URL(org.careers_url);
+    if (!(await robotsAllows(url.origin, url.pathname))) return log("skipped", 0, "Blocked by robots.txt");
+    const r = await fetch(url, { headers: { "user-agent": "AIJobFinderAF/1.0" } });
+    if (!r.ok) return log("failed", 0, `HTTP ${r.status}`);
+    const html = await r.text();
+    const blocks = [...html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)];
+    let found = 0, expired = 0, added = 0, updated = 0;
+    for (const m of blocks) {
+      let data; try { data = JSON.parse(m[1]); } catch { continue; }
+      for (const n of [].concat(data["@graph"] || data)) {
+        if (n["@type"] !== "JobPosting" || !n.title) continue;
+        const fp = `${org.id}|${n.title}|${n.url || ""}`.toLowerCase();
+        const loc = n.jobLocation?.address;
+        const dl = n.validThrough ? n.validThrough.slice(0, 10) : null;
+        if (dl && (isNaN(new Date(dl)) || dl < today())) {
+          // Past deadline: never collect as a live vacancy; flag any stored copy as expired.
+          await env.DB.prepare("UPDATE jobs SET deadline=?, status='expired', last_verified_at=? WHERE fingerprint=?").bind(dl, started, fp).run();
+          expired++; continue;
+        }
+        const st = dl ? "open" : "under_verification";
+        const ex = await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=?").bind(fp).first(); ex ? updated++ : added++;
+        await env.DB.prepare(`INSERT INTO jobs (org_id,title,province,employment_type,published_at,deadline,description,apply_url,source_url,status,last_verified_at,is_demo,fingerprint)
+          VALUES (?,?,?,?,?,?,?,?,?, ?, ?, 0, ?)
+          ON CONFLICT(fingerprint) DO UPDATE SET deadline=excluded.deadline, status=excluded.status, description=excluded.description, last_verified_at=excluded.last_verified_at`)
+          .bind(org.id, n.title, loc?.addressRegion || null, [].concat(n.employmentType || [])[0] || null, n.datePosted?.slice(0, 10) || null,
+            dl, (n.description || "").replace(/<[^>]+>/g, " ").slice(0, 4000) || null,
+            n.url || null, org.careers_url, st, started, fp).run();
+        found++;
+      }
+    }
+    await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE id=?").bind(started, org.id).run();
+    await log("success", found, `${found} open vacancies saved, ${expired} expired skipped` + (found + expired ? "" : " (page scanned, no structured vacancies found)"), added, updated, expired);
+  } catch (e) { await log("failed", 0, String(e).slice(0, 200)); }
+}
+
+async function runScan(env, limit = 10) {
+  const { results } = await env.DB.prepare(`SELECT * FROM organizations WHERE verification_status='verified' AND careers_url IS NOT NULL AND is_demo=0
+    ORDER BY COALESCE(last_scan_at,'') ASC LIMIT ?`).bind(limit).all();
+  for (const o of results) await scanOrg(env, o);
+  return results.length;
+}
+
+async function runLogos(env, limit = 5) {
+  const { results } = await env.DB.prepare("SELECT * FROM organizations WHERE verification_status='verified' AND is_demo=0 AND website IS NOT NULL AND logo_status='placeholder' ORDER BY id LIMIT ?").bind(limit).all();
+  for (const o of results) {
+    const r = await discoverLogo(o.website);
+    if (r.status) await env.DB.prepare("UPDATE organizations SET logo_url=?, logo_status=? WHERE id=?").bind(r.url, r.status, o.id).run();
+  }
+  return results.length;
+}
+const nextCron = () => { const d = new Date(); d.setUTCMinutes(0, 0, 0); do d.setUTCHours(d.getUTCHours() + 1); while (d.getUTCHours() % 6); return d.toISOString(); };
+const cap = (o, n = 500) => typeof o === "string" ? o.slice(0, n) : o;
+
+export default {
+  async fetch(req, env) {
+    const u = new URL(req.url), p = u.searchParams, path = u.pathname;
+    try {
+      if (path === "/api/jobs") return json(await listJobs(env, p));
+      let m;
+      if ((m = path.match(/^\/api\/jobs\/(\d+)$/))) {
+        const j = await env.DB.prepare("SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status FROM jobs j JOIN organizations o ON o.id=j.org_id WHERE j.id=?").bind(m[1]).first();
+        return j && !["pending_review", "rejected"].includes(j.status) ? json({ ...j, status: computeStatus(j) }) : json({ error: "Not found" }, 404);
+      }
+      if (path === "/api/organizations") {
+        const { results } = await env.DB.prepare(`SELECT o.*, (SELECT COUNT(*) FROM jobs WHERE org_id=o.id) AS total_jobs,
+          (SELECT COUNT(*) FROM jobs WHERE org_id=o.id AND (deadline IS NULL OR deadline>=?)) AS open_jobs FROM organizations o ORDER BY name`).bind(today()).all();
+        return json(results);
+      }
+      if ((m = path.match(/^\/api\/organizations\/(\d+)$/))) {
+        const o = await env.DB.prepare("SELECT * FROM organizations WHERE id=?").bind(m[1]).first();
+        return o ? json(o) : json({ error: "Not found" }, 404);
+      }
+      if (path === "/api/stats") {
+        const s = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM organizations) orgs, (SELECT COUNT(*) FROM jobs) jobs, (SELECT MAX(started_at) FROM scan_logs) last_scan,(SELECT COUNT(*) FROM scan_logs WHERE result='success') ok,(SELECT COUNT(*) FROM scan_logs WHERE result='failed') failed").first();
+        return json(s);
+      }
+      if (path === "/api/auth/signup" && req.method === "POST") return signup(env, await req.json().catch(() => ({})));
+      if (path === "/api/auth/login" && req.method === "POST") return login(env, await req.json().catch(() => ({})));
+      if (path === "/api/auth/logout" && req.method === "POST") return logout(env, req);
+      if (/^\/api\/(profile|saved|recommendations|applications)$/.test(path) || /^\/api\/jobs\/\d+\/save$/.test(path)) {
+        const me = await authUser(env, req);
+        if (!me) return json({ error: "Unauthorized" }, 401);
+        if (path === "/api/profile") {
+          if (req.method === "PUT") {
+            const raw = await req.text();
+            if (raw.length > 60000) return json({ error: "too_large" }, 413);
+            let d; try { d = JSON.parse(raw); } catch { return json({ error: "invalid_json" }, 400); }
+            if (!d || typeof d !== "object" || Array.isArray(d)) return json({ error: "invalid_profile" }, 400);
+            await env.DB.prepare("INSERT INTO profiles (user_id,data,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at").bind(me.id, JSON.stringify(d), new Date().toISOString()).run();
+          }
+          const row = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=?").bind(me.id).first();
+          const prof = row ? JSON.parse(row.data) : {};
+          return json({ profile: prof, email: me.email, role: me.role, ...completeness(prof) });
+        }
+        if (path === "/api/recommendations") {
+          const row = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=?").bind(me.id).first();
+          const prof = row ? JSON.parse(row.data) : {};
+          const { results } = await env.DB.prepare(`SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status FROM jobs j JOIN organizations o ON o.id=j.org_id
+            WHERE (j.deadline IS NULL OR j.deadline>=?) AND j.status NOT IN ('expired','filled','rejected','source_unavailable','pending_review') ORDER BY j.published_at DESC LIMIT 300`).bind(today()).all();
+          const out = results.map(j => ({ ...j, status: computeStatus(j), match: matchJob(prof, j) })).filter(j => j.match.score !== null).sort((a, b) => b.match.score - a.match.score).slice(0, 20);
+          return json(out);
+        }
+        if (path === "/api/saved") {
+          const { results } = await env.DB.prepare("SELECT j.*, o.name AS org_name, o.logo_url FROM saved_jobs s JOIN jobs j ON j.id=s.job_id JOIN organizations o ON o.id=j.org_id WHERE s.user_id=? ORDER BY s.saved_at DESC").bind(me.id).all();
+          return json(results.map(j => ({ ...j, status: computeStatus(j) })));
+        }
+        if (path === "/api/applications") {
+          if (req.method === "POST") {
+            const b = await req.json().catch(() => ({}));
+            const ST = ["applied", "interview", "offer", "rejected", "withdrawn"];
+            if (!(+b.job_id > 0) || !ST.includes(b.status || "applied")) return json({ error: "invalid" }, 400);
+            if (!(await env.DB.prepare("SELECT id FROM jobs WHERE id=?").bind(+b.job_id).first())) return json({ error: "Not found" }, 404);
+            const now = new Date().toISOString();
+            await env.DB.prepare("INSERT INTO applications (user_id,job_id,status,notes,created_at,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(user_id,job_id) DO UPDATE SET status=excluded.status, notes=excluded.notes, updated_at=excluded.updated_at")
+              .bind(me.id, +b.job_id, b.status || "applied", cap(b.notes, 1000) || null, now, now).run();
+          }
+          const { results } = await env.DB.prepare("SELECT a.*, j.title, o.name AS org_name FROM applications a JOIN jobs j ON j.id=a.job_id JOIN organizations o ON o.id=j.org_id WHERE a.user_id=? ORDER BY a.updated_at DESC").bind(me.id).all();
+          return json(results);
+        }
+        const sm = path.match(/^\/api\/jobs\/(\d+)\/save$/);
+        if (req.method === "DELETE") await env.DB.prepare("DELETE FROM saved_jobs WHERE user_id=? AND job_id=?").bind(me.id, +sm[1]).run();
+        else {
+          if (!(await env.DB.prepare("SELECT id FROM jobs WHERE id=?").bind(+sm[1]).first())) return json({ error: "Not found" }, 404);
+          await env.DB.prepare("INSERT OR IGNORE INTO saved_jobs (user_id,job_id,saved_at) VALUES (?,?,?)").bind(me.id, +sm[1], new Date().toISOString()).run();
+        }
+        return json({ ok: true });
+      }
+      if (path.startsWith("/api/employer/")) {
+        const me = await authUser(env, req);
+        if (!me) return json({ error: "Unauthorized" }, 401);
+        if (me.role !== "employer") return json({ error: "Forbidden: employer account required" }, 403);
+        return employer(env, req, path, me);
+      }
+      if (path.startsWith("/api/admin/")) {
+        if (!env.ADMIN_TOKEN || req.headers.get("authorization") !== `Bearer ${env.ADMIN_TOKEN}`) return json({ error: "Unauthorized" }, 401);
+        { const r = await adminClaims(env, req, path); if (r) return r; }
+        if (path === "/api/admin/dashboard") {
+          const d = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM organizations WHERE is_demo=0) orgs, (SELECT COUNT(*) FROM organizations WHERE verification_status='verified' AND is_demo=0) verified_orgs,
+            (SELECT COUNT(*) FROM jobs WHERE is_demo=0) real_jobs, (SELECT COUNT(*) FROM scan_logs) scans, (SELECT COUNT(*) FROM scan_logs WHERE result='success') ok, (SELECT COUNT(*) FROM scan_logs WHERE result='failed') failed,
+            (SELECT COALESCE(SUM(new_count),0) FROM scan_logs) new_jobs, (SELECT COALESCE(SUM(updated_count),0) FROM scan_logs) updated_jobs, (SELECT COALESCE(SUM(expired_count),0) FROM scan_logs) expired_jobs,
+            (SELECT MAX(started_at) FROM scan_logs) last_scan`).first();
+          return json({ ...d, next_scheduled_scan: nextCron() });
+        }
+        if (path === "/api/admin/logos/scan" && req.method === "POST") return json({ checked: await runLogos(env, 10) });
+        let am;
+        if ((am = path.match(/^\/api\/admin\/organizations\/(\d+)$/)) && req.method === "POST") {
+          const b = await req.json().catch(() => ({}));
+          const OK = { name: 1, category: 1, website: 1, careers_url: 1, description: 1, hq: 1, verification_status: ["unverified", "verified", "inaccessible", "inactive"], logo_status: ["verified", "favicon", "placeholder", "needs_verification"], logo_url: 1 };
+          const sets = [], vals = [];
+          for (const k of Object.keys(OK)) if (k in b) {
+            if (Array.isArray(OK[k]) && !OK[k].includes(b[k])) return json({ error: "invalid " + k }, 400);
+            if (/website|careers_url|logo_url/.test(k) && b[k] && !/^https?:\/\//.test(b[k])) return json({ error: "invalid " + k }, 400);
+            sets.push(k + "=?"); vals.push(b[k] ?? null);
+          }
+          if (!sets.length) return json({ error: "nothing to update" }, 400);
+          await env.DB.prepare(`UPDATE organizations SET ${sets.join(",")} WHERE id=?`).bind(...vals, +am[1]).run();
+          return json({ ok: true });
+        }
+        if ((am = path.match(/^\/api\/admin\/jobs\/(\d+)$/)) && req.method === "POST") {
+          const b = await req.json().catch(() => ({}));
+          if (!["open", "under_verification", "expired", "filled", "source_unavailable", "rejected", "pending_review"].includes(b.status)) return json({ error: "invalid status" }, 400);
+          await env.DB.prepare("UPDATE jobs SET status=?, last_verified_at=? WHERE id=?").bind(b.status, new Date().toISOString(), +am[1]).run();
+          return json({ ok: true });
+        }
+        if (path === "/api/admin/scan" && req.method === "POST") return json({ scanned: await runScan(env) });
+        if (path === "/api/admin/logs") return json((await env.DB.prepare("SELECT * FROM scan_logs ORDER BY id DESC LIMIT 100").all()).results);
+        if (path === "/api/admin/organizations" && req.method === "POST") {
+          const b = await req.json();
+          if (!b.name) return json({ error: "name required" }, 400);
+          await env.DB.prepare("INSERT INTO organizations (name,category,website,careers_url,description,hq) VALUES (?,?,?,?,?,?)")
+            .bind(b.name, b.category || null, b.website || null, b.careers_url || null, b.description || null, b.hq || null).run();
+          return json({ ok: true }, 201);
+        }
+      }
+      return json({ error: "Not found" }, 404);
+    } catch (e) { return json({ error: "Server error" }, 500); }
+  },
+  async scheduled(_e, env, ctx) { ctx.waitUntil((async () => { await runScan(env, 10); await runLogos(env, 5); })()); },
+};
