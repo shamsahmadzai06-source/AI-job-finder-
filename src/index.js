@@ -184,9 +184,9 @@ async function scanOrg(env, org) {
       const link=card.match(/href=["']([^"']*\/Vacancy-card\/[0-9a-f-]{36})["']/i);
       if(!link) continue;
       let target; try{target=new URL(link[1],url).href;}catch{continue;}
-      const heading=card.match(/<h[2-5]\\b[^>]*>([\\s\\S]*?)<\\/h[2-5]>/i);
-      const overlay=card.match(/<p[^>]*class=["'][^"']*truncate[^"']*["'][^>]*>([\\s\\S]*?)<\\/p>/i);
-      const imageAlt=card.match(/<img\\b[^>]*alt=["']([^"']+)["']/i);
+      const heading=card.match(/<h[2-5]\b[^>]*>([\s\S]*?)<\/h[2-5]>/i);
+      const overlay=card.match(/<p[^>]*class=["'][^"']*truncate[^"']*["'][^>]*>([\s\S]*?)<\/p>/i);
+      const imageAlt=card.match(/<img\b[^>]*alt=["']([^"']+)["']/i);
       const title=cleanHtml(heading?.[1]||overlay?.[1]||imageAlt?.[1]||"");
       if(!title || title.length<5) continue;
       add({title,url:target,description:cleanHtml(card),sectionHtml:card,structured:false,rowOnly:true,inline:true,apply:target});
