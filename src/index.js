@@ -205,6 +205,7 @@ export default {
       if (path === "/api/auth/signup" && req.method === "POST") return signup(env, await req.json().catch(() => ({})));
       if (path === "/api/auth/login" && req.method === "POST") return login(env, await req.json().catch(() => ({})));
       if (path === "/api/auth/logout" && req.method === "POST") return logout(env, req);
+      if (path === "/api/feedback" && req.method === "POST") { const me = await authUser(env, req); if (!me) return json({ error: "Unauthorized" }, 401); return submitFeedback(env, me, await req.json().catch(() => ({}))); }
       if (/^\/api\/(profile|saved|recommendations|applications)$/.test(path) || /^\/api\/jobs\/\d+\/save$/.test(path)) {
         const me = await authUser(env, req);
         if (!me) return json({ error: "Unauthorized" }, 401);
