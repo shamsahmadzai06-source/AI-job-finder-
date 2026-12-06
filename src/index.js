@@ -65,31 +65,37 @@ function parseDateValue(v, monthFirst = false) {
   if (!v) return null;
   let m = String(v).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (m) return m[1]+"-"+String(m[2]).padStart(2,"0")+"-"+String(m[3]).padStart(2,"0");
-  let day, monthName, year;
-  m = String(v).match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/);
-  if(m){day=+m[1];const month=+m[2];year=m[3];if(day>=1&&day<=31&&month>=1&&month<=12)return year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");}
-  m = String(v).match(/^(\d{1,2})\s+([A-Za-z]{3,9}),?\s+(\d{4})$/);
+  let day, month, year;
+  m=String(v).match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/);
+  if(m){
+    const first=+m[1],second=+m[2];year=m[3];
+    if(monthFirst && first>=1 && first<=12 && second>=1 && second<=31){month=first;day=second;}
+    else if(second>=1 && second<=12 && first>=1 && first<=31){day=first;month=second;}
+    else return null;
+    return year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
+  }
+  let monthName;
+  m=String(v).match(/^(\d{1,2})\s+([A-Za-z]{3,9}),?\s+(\d{4})$/);
   if(m){day=+m[1];monthName=m[2];year=m[3];}
   else {m=String(v).match(/^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/);if(m){monthName=m[1];day=+m[2];year=m[3];}}
   if(monthName){
     const months={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
-    const month=months[monthName.slice(0,3).toLowerCase()];
+    month=months[monthName.slice(0,3).toLowerCase()];
     if(month&&day>=1&&day<=31)return year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
   }
   return null;
 }
 function findDeadline(text) {
   const s=cleanHtml(text);
-  const re=/\b(?:application\s+deadline|deadline|closing\s+date|apply\s+before|applications\s+close|last\s+date|expires?|expiry\s+date|closes)\b[^.]{0,65}?(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i;
+  const re=/\b(?:application\s+deadline|deadline|closing\s+date|apply\s+before|applications\s+close|last\s+date|expires?|expiry\s+date|closes|last\s+date\s+to\s+apply)\b[^.\n]{0,100}?(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i;
   const m=s.match(re);
   if(!m)return null;
-  const after=s.slice(m.index,m.index+m[0].length);
-  const value=m[1];
-  return parseDateValue(value, /expires?/i.test(after) || /expires?:/i.test(after));
+  const label=m[0].slice(0,m[0].indexOf(m[1])).toLowerCase();
+  return parseDateValue(m[1],/expires?|expiry|mm\/dd|month\/day/.test(label));
 }
 function findPublished(text) {
   const s=cleanHtml(text);
-  const re=/\b(?:announcement\s+date|announce\s+date|date\s+announced|opening\s+date|date\s+of\s+announcement|posted\s+on|published\s+on|date\s+posted|publication\s+date)\b[^.]{0,65}?(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i;
+  const re=/\b(?:announcement\s+date|announce\s+date|date\s+announced|opening\s+date|date\s+of\s+announcement|date\s+of\s+advertisement|advertisement\s+date|date\s+of\s+posting|posting\s+date|posted\s+date|date\s+posted|posted\s+on|published\s+on|publication\s+date|issue\s+date|advertised\s+on)\b[^.\n]{0,100}?(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i;
   const m=s.match(re); return m?parseDateValue(m[1],false):null;
 }
 function findApplyEmail(text) {
