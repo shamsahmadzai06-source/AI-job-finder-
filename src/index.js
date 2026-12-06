@@ -264,10 +264,8 @@ async function scanOrg(env, org) {
       const normOrg = cleanHtml(org.name).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       if (normTitle === normOrg || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) continue;
       const fp=String(org.id)+"|"+title+"|"+detailUrl.toLowerCase();
-      if (deadline && deadline<today()) {
-        await env.DB.prepare("UPDATE jobs SET deadline=?,status='expired',last_verified_at=? WHERE fingerprint=?").bind(deadline,started,fp).run();
-        expired++; continue;
-      }
+      const isExpired = !!(deadline && deadline < today());
+      if (isExpired) expired++;
       const facts=extractJobFacts(description);
       const applicationEmail=findApplyEmail(description)||findApplyEmail(body);
       let apply=applicationEmail ? "mailto:"+applicationEmail : (item.apply||null);
@@ -291,7 +289,7 @@ async function scanOrg(env, org) {
       }
       if (!deadline) deadline=findDeadline(applyBody)||extractHtmlDate(applyBody,"deadline")||null;
       const published=item.published||findPublished(scopedDescription)||findPublished(scopedText)||extractHtmlDate(dateSource,"published")||findPublished(applyBody)||extractHtmlDate(applyBody,"published")||null;
-      const status=item.structured&&deadline&&org.verification_status==="verified"?"open":"under_verification";
+      const status=isExpired ? "expired" : (item.structured&&deadline&&org.verification_status==="verified"?"open":"under_verification");
       const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=? OR (org_id=? AND lower(title)=lower(?) AND (source_url=? OR source_url LIKE ?)) LIMIT 1")
         .bind(fp,org.id,title,url.href.split("#")[0],url.href.split("#")[0]+"#%").first();
       ex?updated++:added++;
@@ -346,7 +344,7 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const releaseKey = "scanner-release:2026-12-06-extract-job-facts-v11";
+          const releaseKey = "scanner-release:2026-12-06-retain-expired-ministry-posts-v12";
           const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
           if (!release) {
             const queuedAt = "queued:" + new Date().toISOString();
