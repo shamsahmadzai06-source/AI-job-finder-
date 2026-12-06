@@ -31,7 +31,7 @@ async function listJobs(env, p) {
 // Scanner: real fetches only. Orgs without a verified careers_url are skipped, never faked.
 async function robotsAllows(base, path) {
   try {
-    const r = await fetch(new URL("/robots.txt", base), { headers: { "user-agent": "AIJobFinderAF/1.0" } });
+    const r = await fetch(new URL("/robots.txt", base), { headers: { "user-agent": "AIJobFinderAF/1.0" }, signal: AbortSignal.timeout(5000) });
     if (!r.ok) return true;
     let applies = false;
     for (const line of (await r.text()).split("\n")) {
@@ -331,7 +331,7 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const releaseKey = "scanner-release:2026-12-06-parallel-scan-and-logo-refresh-v9";
+          const releaseKey = "scanner-release:2026-12-06-robots-timeout-refresh-v10";
           const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
           if (!release) {
             const queuedAt = "queued:" + new Date().toISOString();
