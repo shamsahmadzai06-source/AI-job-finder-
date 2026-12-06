@@ -140,16 +140,16 @@ async function scanOrg(env, org) {
       const status=item.structured&&deadline&&org.verification_status==="verified"?"open":"pending_review";
       const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=?").bind(fp).first();
       ex?updated++:added++;
-      await env.DB.prepare(\`INSERT INTO jobs (org_id,title,published_at,deadline,description,apply_url,source_url,status,last_verified_at,is_demo,fingerprint)
+      await env.DB.prepare(`INSERT INTO jobs (org_id,title,published_at,deadline,description,apply_url,source_url,status,last_verified_at,is_demo,fingerprint)
         VALUES (?,?,?,?,?,?,?,?,?,0,?)
         ON CONFLICT(fingerprint) DO UPDATE SET deadline=excluded.deadline,status=excluded.status,
-        description=excluded.description,apply_url=COALESCE(excluded.apply_url,jobs.apply_url),last_verified_at=excluded.last_verified_at\`)
+        description=excluded.description,apply_url=COALESCE(excluded.apply_url,jobs.apply_url),last_verified_at=excluded.last_verified_at`)
         .bind(org.id,title,item.published||null,deadline,description,apply,detailUrl,status,started,fp).run();
       if(status==="pending_review") reviewed++;
       found++;
     }
     await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE id=?").bind(started,org.id).run();
-    await log("success",found,\`\${found} official vacancy pages checked; \${reviewed} awaiting review; \${expired} expired\`,added,updated,expired);
+    await log("success",found,`${found} official vacancy pages checked; ${reviewed} awaiting review; ${expired} expired`,added,updated,expired);
   } catch(e) { await log("failed",0,String(e).slice(0,200)); }
 }
 async function runScan(env, limit = 10) {
