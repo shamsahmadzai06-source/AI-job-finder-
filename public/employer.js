@@ -36,4 +36,6 @@
     $("vacancy").onsubmit=async e=>{e.preventDefault();const r=await api("/api/employer/jobs",{method:"POST",body:JSON.stringify(formObj(e.currentTarget))});$("jobmsg").textContent=r.ok?tr("ok")+" ("+r.d.status+")":(r.d.message||r.d.error||tr("error"));if(r.ok)extraLoad("employer",box)};
     box.onclick=async e=>{const id=e.target.dataset.close;if(id&&confirm(tr("close")+"?")){await api("/api/employer/jobs/"+id+"/close",{method:"POST",body:JSON.stringify({status:"filled"})});extraLoad("employer",box)}};
   };
+  // Re-render after all feature tabs have been registered so their labels are translated.
+  ui();
 })();
