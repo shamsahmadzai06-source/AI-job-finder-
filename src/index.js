@@ -6,7 +6,8 @@ const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, header
 const today = () => new Date().toISOString().slice(0, 10);
 
 function computeStatus(j) {
-  if (["filled", "source_unavailable", "pending_review", "rejected"].includes(j.status)) return j.status;
+  if (j.status === "pending_review") return "under_verification";
+  if (["filled", "source_unavailable", "rejected"].includes(j.status)) return j.status;
   if (!j.deadline) return j.status === "open" ? "open" : "under_verification";
   const d = (new Date(j.deadline) - new Date(today())) / 864e5;
   if (d < 0) return "expired";
@@ -19,7 +20,7 @@ async function listJobs(env, p) {
   const q = p.get("q"); if (q) { w.push("(j.title LIKE ? OR o.name LIKE ?)"); b.push(`%${q}%`, `%${q}%`); }
   for (const [k, col] of [["province", "j.province"], ["category", "j.category"], ["type", "j.employment_type"], ["org", "j.org_id"]])
     if (p.get(k)) { w.push(`${col} = ?`); b.push(p.get(k)); }
-  if (p.get("include_expired") !== "1") { w.push("(j.deadline IS NULL OR j.deadline >= ?)"); b.push(today()); w.push("j.status NOT IN ('expired','filled','rejected','pending_review')"); }
+  if (p.get("include_expired") !== "1") { w.push("(j.deadline IS NULL OR j.deadline >= ?)"); b.push(today()); w.push("j.status NOT IN ('expired','filled','rejected')"); }
   const page = Math.max(1, +p.get("page") || 1), size = 20;
   const sql = `SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status FROM jobs j JOIN organizations o ON o.id=j.org_id
     ${w.length ? "WHERE " + w.join(" AND ") : ""} ORDER BY j.published_at DESC LIMIT ? OFFSET ?`;
@@ -195,7 +196,7 @@ export default {
       let m;
       if ((m = path.match(/^\/api\/jobs\/(\d+)$/))) {
         const j = await env.DB.prepare("SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status FROM jobs j JOIN organizations o ON o.id=j.org_id WHERE j.id=?").bind(m[1]).first();
-        return j && !["pending_review", "rejected"].includes(j.status) ? json({ ...j, status: computeStatus(j) }) : json({ error: "Not found" }, 404);
+        return j && j.status !== "rejected" ? json({ ...j, status: computeStatus(j) }) : json({ error: "Not found" }, 404);
       }
       if (path === "/api/organizations") {
         const { results } = await env.DB.prepare(`SELECT o.*, (SELECT COUNT(*) FROM jobs WHERE org_id=o.id) AS total_jobs,
