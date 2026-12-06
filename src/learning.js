@@ -52,3 +52,19 @@ export async function learningAdmin(env, path, req) {
   }
   return null;
 }
+
+export async function refreshLearningInsights(env) {
+  const rows = await env.DB.prepare(`SELECT area,COUNT(*) count,MAX(created_at) last_seen
+    FROM learning_events WHERE created_at>=datetime('now','-30 days')
+    GROUP BY area HAVING COUNT(*)>=3`).all();
+  for (const row of rows.results) {
+    const insight = `Repeated activity or feedback in ${row.area}; review this area for recurring product improvements.`;
+    const confidence = Math.min(0.95, 0.5 + Math.log10(row.count) * 0.25);
+    await env.DB.prepare(`INSERT INTO learning_insights (area,insight,evidence_count,confidence,status,created_at,updated_at)
+      VALUES (?,?,?,?,'suggested',?,?)
+      ON CONFLICT(area,insight) DO UPDATE SET evidence_count=excluded.evidence_count,
+      confidence=excluded.confidence,updated_at=excluded.updated_at`)
+      .bind(row.area,insight,row.count,confidence,now(),now()).run();
+  }
+  return rows.results.length;
+}
