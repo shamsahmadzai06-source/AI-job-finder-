@@ -215,7 +215,8 @@ export default {
             if (raw.length > 60000) return json({ error: "too_large" }, 413);
             let d; try { d = JSON.parse(raw); } catch { return json({ error: "invalid_json" }, 400); }
             if (!d || typeof d !== "object" || Array.isArray(d)) return json({ error: "invalid_profile" }, 400);
-            await env.DB.prepare("INSERT INTO profiles (user_id,data,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at").bind(me.id, JSON.stringify(d), new Date().toISOString()).run();\n            await recordLearning(env,{type:"profile_updated",area:"user_experience",source:"user",actorId:me.id,summary:"A job seeker updated their profile"});
+            await env.DB.prepare("INSERT INTO profiles (user_id,data,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at").bind(me.id, JSON.stringify(d), new Date().toISOString()).run();
+            await recordLearning(env,{type:"profile_updated",area:"user_experience",source:"user",actorId:me.id,summary:"A job seeker updated their profile"});
           }
           const row = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=?").bind(me.id).first();
           const prof = row ? JSON.parse(row.data) : {};
@@ -241,7 +242,8 @@ export default {
             if (!(await env.DB.prepare("SELECT id FROM jobs WHERE id=?").bind(+b.job_id).first())) return json({ error: "Not found" }, 404);
             const now = new Date().toISOString();
             await env.DB.prepare("INSERT INTO applications (user_id,job_id,status,notes,created_at,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(user_id,job_id) DO UPDATE SET status=excluded.status, notes=excluded.notes, updated_at=excluded.updated_at")
-              .bind(me.id, +b.job_id, b.status || "applied", cap(b.notes, 1000) || null, now, now).run();\n            await recordLearning(env,{type:"application_status",area:"job_seeker_workflow",source:"user",actorId:me.id,summary:"A job application status was updated",details:{status:b.status||"applied"}});
+              .bind(me.id, +b.job_id, b.status || "applied", cap(b.notes, 1000) || null, now, now).run();
+            await recordLearning(env,{type:"application_status",area:"job_seeker_workflow",source:"user",actorId:me.id,summary:"A job application status was updated",details:{status:b.status||"applied"}});
           }
           const { results } = await env.DB.prepare("SELECT a.*, j.title, o.name AS org_name FROM applications a JOIN jobs j ON j.id=a.job_id JOIN organizations o ON o.id=j.org_id WHERE a.user_id=? ORDER BY a.updated_at DESC").bind(me.id).all();
           return json(results);
