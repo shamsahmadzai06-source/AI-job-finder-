@@ -115,6 +115,21 @@ async function scanOrg(env, org) {
       if (!sameOfficialHost(target,org.website||url.origin)) continue;
       if (!candidates.has(target)) add({title:label,url:target,description:"",structured:false});
     }
+    // Read vacancy cards that publish job titles as headings without individual links.
+    for (const marker of html.matchAll(/(?:Active Opening|Current Opening|Open Position)\\b/gi)) {
+      const chunk = html.slice(marker.index, marker.index + 9000).split(/(?:Active Opening|Current Opening|Open Position|Position Filled|Archived Jobs)/i)[0];
+      const headingMatches = [...chunk.matchAll(/<h[2-5]\\b[^>]*>([\\s\\S]*?)<\\/h[2-5]>/gi)];
+      const titleCandidates = headingMatches.map(x => cleanHtml(x[1])).filter(t =>
+        t.length >= 7 && t.length <= 180 &&
+        /(?:officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|advisor|lead)/i.test(t) &&
+        !/(application form|apply now|active opening|job archive|career|vacanc)/i.test(t)
+      );
+      const title = titleCandidates[0];
+      if (!title) continue;
+      const code = chunk.match(/\\b(VA-[A-Z0-9-]+)\\b/i)?.[1] || "opening-" + marker.index;
+      const target = url.href.split("#")[0] + "#vacancy-" + code;
+      add({ title, url: target, description: cleanHtml(chunk), deadline: findDeadline(cleanHtml(chunk)), structured: false, rowOnly: true, inline: true });
+    }
     // Read table-based vacancy boards in addition to linked cards and JSON-LD.
     for (const row of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
       const rowHtml=row[1], rowText=cleanHtml(rowHtml);
@@ -131,7 +146,7 @@ async function scanOrg(env, org) {
     let found=0,expired=0,added=0,updated=0,reviewed=0;
     for (const item of [...candidates.values()].slice(0,25)) {
       let detailHtml=html, detailUrl=item.url;
-      if (!item.structured || item.url!==url.href) {
+      if (!item.inline && (!item.structured || item.url!==url.href)) {
         try {
           const du=new URL(item.url);
           if (!(await robotsAllows(du.origin,du.pathname))) { reviewed++; continue; }
@@ -141,7 +156,7 @@ async function scanOrg(env, org) {
         } catch { reviewed++; continue; }
       }
       const body=cleanHtml(detailHtml), h1=detailHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i), titleTag=detailHtml.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
-      const title=cleanHtml(item.structured?(h1?.[1]||titleTag?.[1]||item.title):(item.title||h1?.[1]||titleTag?.[1])).slice(0,240), description=(item.description||body).slice(0,4000);
+      const title=cleanHtml(item.inline ? item.title : item.structured?(h1?.[1]||titleTag?.[1]||item.title):(item.title||h1?.[1]||titleTag?.[1])).slice(0,240), description=(item.description||body).slice(0,4000);
       const rowDates=[...String(item.description||"").matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map(x=>x[1]);
       const deadline=item.deadline||findDeadline(item.description||"")||findDeadline(body)||rowDates.at(-1)||null;
       const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
