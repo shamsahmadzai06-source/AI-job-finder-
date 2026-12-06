@@ -2,6 +2,7 @@ import { signup, login, logout, authUser } from "./auth.js";
 import { matchJob, completeness } from "./match.js";
 import { discoverLogo } from "./logo.js";
 import { employer, adminClaims } from "./employer.js";
+import { recordLearning, submitFeedback, learningAdmin } from "./learning.js";
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -260,7 +261,7 @@ export default {
       }
       if (path.startsWith("/api/admin/")) {
         if (!env.ADMIN_TOKEN || req.headers.get("authorization") !== `Bearer ${env.ADMIN_TOKEN}`) return json({ error: "Unauthorized" }, 401);
-        { const r = await adminClaims(env, req, path); if (r) return r; }
+        { const r = await adminClaims(env, req, path); if (r) return r; }\n        { const r = await learningAdmin(env, path, req); if (r) return r; }
         if (path === "/api/admin/dashboard") {
           const d = await env.DB.prepare(`SELECT (SELECT COUNT(*) FROM organizations WHERE is_demo=0) orgs, (SELECT COUNT(*) FROM organizations WHERE verification_status='verified' AND is_demo=0) verified_orgs,
             (SELECT COUNT(*) FROM jobs WHERE is_demo=0) real_jobs, (SELECT COUNT(*) FROM scan_logs) scans, (SELECT COUNT(*) FROM scan_logs WHERE result='success') ok, (SELECT COUNT(*) FROM scan_logs WHERE result='failed') failed,
