@@ -98,7 +98,7 @@ function validDateParts(year, month, day) {
 }
 function parseDateValue(v, monthFirst = false) {
   if (!v) return null;
-  const raw = normalizeDateDigits(v);
+  const raw = normalizeDateDigits(v).replace(/\b(\d{1,2})(st|nd|rd|th)\b/gi,"$1").replace(/,\s*/g," ");
   let m = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (m) return +m[1] >= 1300 && +m[1] <= 1499 ? jalaliToGregorian(+m[1],+m[2],+m[3]) : (validDateParts(+m[1], +m[2], +m[3]) ? m[1]+"-"+String(+m[2]).padStart(2,"0")+"-"+String(+m[3]).padStart(2,"0") : null);
   m = raw.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/);
@@ -117,9 +117,9 @@ function parseDateValue(v, monthFirst = false) {
   const afghanMonth = parseAfghanMonthDate(raw);
   if (afghanMonth) return afghanMonth;
   let day, monthName, year;
-  m=raw.match(/^(\d{1,2})\s+([A-Za-z]{3,9}),?\s+(20\d{2})$/);
+  m=raw.match(/^(\d{1,2})\s+([A-Za-z]{3,9})\s+(20\d{2})$/);
   if(m){day=+m[1];monthName=m[2];year=+m[3];}
-  else {m=raw.match(/^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(20\d{2})$/);if(m){monthName=m[1];day=+m[2];year=+m[3];}}
+  else {m=raw.match(/^([A-Za-z]{3,9})\s+(\d{1,2})\s+(20\d{2})$/);if(m){monthName=m[1];day=+m[2];year=+m[3];}}
   if(monthName){
     const months={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
     const month=months[monthName.slice(0,3).toLowerCase()];
@@ -132,7 +132,7 @@ function findLabeledDate(text, kind) {
   const labels = kind === "deadline"
     ? /(?:application\s+deadline|deadline|closing\s+date|expired\s+on|apply\s+before|applications?\s+close|last\s+date(?:\s+to\s+apply)?|expires?|expiry\s+date|valid\s+(?:through|until)|مهلت\s+(?:نهایی|درخواست|ارسال)|آخرین\s+مهلت|تاریخ\s+(?:ختم|پایان)|تاریخ\s+آخرین\s+درخواست|تاریخ\s+انقضا|د\s+غوښتنلیک\s+وروستۍ\s+نېټه|د\s+پای\s+نېټه)/i
     : /(?:announcement\s+date|announce\s+date|date\s+announced|opening\s+date|date\s+of\s+announcement|date\s+of\s+advertisement|advertisement\s+date|date\s+of\s+posting|posting\s+date|posted\s+date|date\s+posted|posted\s+on|posted|published\s+on|publication\s+date|issue\s+date|advertised\s+on|تاریخ\s+(?:نشر|اعلان|انتشار)|تاریخ\s+صدور|د\s+(?:اعلان|نشر)\s+نېټه)/i;
-  const date = /((?:20|13|14)\d{2}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -](?:20|13|14)\d{2}|\d{1,2}\s+[A-Za-z]{3,9},?\s+20\d{2}|[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2}|\d{1,2}\s+[\u0600-\u06FF]+\s+(?:13|14)\d{2})/
+  const date = /((?:20|13|14)\d{2}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -](?:20|13|14)\d{2}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+(?:20|13|14)\d{2}|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+(?:20|13|14)\d{2}|\d{1,2}\s+[\u0600-\u06FF]+\s+(?:13|14)\d{2})/
   const re = new RegExp(labels.source + "[^\\n]{0,180}?" + date.source, "gi");
   for (const m of s.matchAll(re)) {
     const raw=m[0].match(date)?.[0];
@@ -148,7 +148,7 @@ function extractHtmlDate(html, kind) {
   const labels = kind === "deadline"
     ? /(?:application\s+deadline|closing\s+date|last\s+date\s+to\s+apply|apply\s+before|applications?\s+close|valid\s+through|valid\s+until|expiry\s+date|expires?|مهلت\s+(?:نهایی|درخواست)|آخرین\s+مهلت|تاریخ\s+(?:ختم|پایان|انقضا)|د\s+غوښتنلیک\s+وروستۍ\s+نېټه|د\s+پای\s+نېټه)/i
     : /(?:date\s+posted|posted\s+on|posting\s+date|published\s+on|publication\s+date|date\s+of\s+announcement|announcement\s+date|advertisement\s+date|date\s+of\s+advertisement|advertised\s+on|date\s+issued|تاریخ\s+(?:نشر|اعلان|انتشار|صدور)|د\s+(?:اعلان|نشر)\s+نېټه)/i;
-  const datePattern = /((?:20|13|14)\d{2}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -](?:20|13|14)\d{2}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[\u0600-\u06FF]+\s+(?:13|14)\d{2})/;
+  const datePattern = /((?:20|13|14)\d{2}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -](?:20|13|14)\d{2}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}\s+[\u0600-\u06FF]+\s+(?:13|14)\d{2})/;
   const metaNames = kind === "deadline"
     ? /(?:validthrough|valid_through|closingdate|closing_date|applicationdeadline|application_deadline|expires)/
     : /(?:datepublished|date_published|dateposted|date_posted|article:published_time|published_time)/;
