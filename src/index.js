@@ -284,9 +284,17 @@ async function scanOrg(env, org) {
       const vacancyRefs = [...sectionText.matchAll(/\bVA-[A-Z0-9-]+\b/gi)];
       if (vacancyRefs.length > 1) sectionText = sectionText.slice(0, vacancyRefs[1].index).trim();
       if (/(filled on|completed successfully|position filled)/i.test(sectionText)) continue;
-      if (!/(open for applications|apply to|submit application|deadline|closing date|apply now)/i.test(sectionText)) continue;
+      if (!/(open for applications|apply to|submit application|deadline|closing date|apply now|خالي\s+بست|بستونه|بست\s+اعلان|غوښتنلیک|درخواست|مهلت|وروستۍ\s+نېټه)/i.test(sectionText)) continue;
       const code = section.match(/\b(VA-[A-Z0-9-]+)\b/i)?.[1] || "heading-" + headings[hi].index;
-      add({ title, url: url.href.split("#")[0], description: sectionText, sectionHtml: section.slice(0, 7000), deadline: findDeadline(sectionText), structured: false, rowOnly: true, inline: true, vacancyCode: code });
+      let detailUrl = url.href.split("#")[0];
+      const detailAnchor = section.match(/<a\b[^>]*href\s*=\s*["']([^"']+)["']/i);
+      if (detailAnchor) {
+        try {
+          const target = new URL(detailAnchor[1], url).href;
+          if (sameOfficialHost(target, org.website || url.origin, org.careers_url)) detailUrl = target;
+        } catch {}
+      }
+      add({ title, url: detailUrl, detailUrl, description: sectionText, sectionHtml: section.slice(0, 7000), deadline: findDeadline(sectionText), structured: false, rowOnly: true, inline: true, vacancyCode: code });
     }
     // Parse table vacancy boards with their column headers so Posted / Expired On
     // dates are attached to the correct job row rather than lost in header markup.
@@ -409,6 +417,9 @@ async function scanOrg(env, org) {
       }
       if (!deadline) deadline=findDeadline(applyBody)||extractHtmlDate(applyBody,"deadline")||null;
       const published=item.published||findPublished(scopedDescription)||findPublished(scopedText)||extractHtmlDate(dateSource,"published")||findPublished(applyBody)||extractHtmlDate(applyBody,"published")||null;
+      // If an official notice gives both a labeled closing date and a separate application-period range, do not guess which end date controls.
+      if (deadline && /(?:له.{0,100}څخه.{0,140}تر.{0,60}نېټې|از.{0,100}تا.{0,140}تاریخ)/i.test(scopedDescription) &&
+          /(?:غوښتنلیک|درخواست|اسناد|تطبیق)/i.test(scopedDescription)) deadline = null;
       const status=isExpired ? "expired" : (item.structured&&deadline&&org.verification_status==="verified"?"open":"under_verification");
       const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=? OR (org_id=? AND lower(title)=lower(?) AND (source_url=? OR source_url LIKE ?)) LIMIT 1")
         .bind(fp,org.id,title,detailUrl,detailUrl+"#%").first();
