@@ -89,7 +89,7 @@ export async function employer(env, req, path, me) {
     if (await env.DB.prepare("SELECT 1 x FROM jobs WHERE fingerprint=?").bind(fp).first()) return J({ error: "duplicate", message: "This vacancy already exists" }, 409);
     const st = env.AUTO_PUBLISH_EMPLOYER_JOBS === "1" ? "open" : "pending_review", now = new Date().toISOString();
     await env.DB.prepare(`INSERT INTO jobs (org_id,title,category,province,district,location_details,location_type,employment_type,openings,education,experience,languages,skills,salary,salary_currency,salary_period,work_hours,contract_duration,benefits,published_at,deadline,description,responsibilities,qualifications,apply_instructions,apply_url,apply_email,source_url,status,last_verified_at,is_demo,fingerprint,posted_by,source,created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,'employer',?)`)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,'employer',?)`)
       .bind(+b.org_id, j.title, j.category, j.province, j.district, j.location_details, j.location_type, j.employment_type, j.openings, j.education, j.experience, j.languages, j.skills, j.salary, j.salary_currency, j.salary_period, j.work_hours, j.contract_duration, j.benefits, j.published_at, j.deadline, j.description, j.responsibilities, j.qualifications, j.apply_instructions, j.apply_url, j.apply_email, j.apply_url, st, now, fp, me.id, now).run();
     return J({ ok: true, status: st }, 201);
   }
