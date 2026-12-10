@@ -313,7 +313,10 @@ async function scanOrg(env, org) {
     let found=0,expired=0,added=0,updated=0,reviewed=0;
     const seenCandidates=new Set();
     const candidateList=[...candidates.values()].filter(item=>{
-      const key=cleanHtml(item.title).toLowerCase().replace(/[^a-z0-9]+/g," ").trim()+"|"+(item.published||"")+"|"+(item.deadline||"");
+      // Deduplicate representations of the same official vacancy, not different
+      // vacancies that happen to share a title or dates.
+      const identity=(item.detailUrl||item.url||"").split("#")[0];
+      const key=identity+"|"+cleanHtml(item.title).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       if(seenCandidates.has(key))return false;
       seenCandidates.add(key);return true;
     }).slice(0,10);
@@ -327,34 +330,44 @@ async function scanOrg(env, org) {
       }
       let detailHtml=item.rowOnly ? (item.sectionHtml || html) : html;
       let detailUrl=item.rowOnly ? (item.detailUrl || (item.url !== url.href ? item.url : url.href)).split("#")[0] : item.url;
-      if (!item.rowOnly && !item.inline && (!item.structured || item.url!==url.href)) {
+      const listingUrl=url.href.split("#")[0];
+      // Table rows and vacancy cards often contain only a title and deadline.
+      // Fetch their employer-hosted detail page to recover publication date,
+      // full requirements and the real application instructions.
+      const needsDetailFetch=item.rowOnly
+        ? detailUrl!==listingUrl
+        : (!item.inline && (!item.structured || item.url!==url.href));
+      if (needsDetailFetch) {
         try {
-          const du=new URL(item.url);
+          const du=new URL(detailUrl);
           if (!(await robotsAllows(du.origin,du.pathname))) { reviewed++; return; }
-          const dr=await fetch(du,{headers:{"user-agent":"AIJobFinderAF/1.0"},signal:AbortSignal.timeout(4000)});
+          const dr=await fetch(du,{headers:{"user-agent":"AIJobFinderAF/1.0"},signal:AbortSignal.timeout(6000)});
           if (!dr.ok) { reviewed++; return; }
           detailHtml=(await dr.text()).slice(0,1000000);
         } catch { reviewed++; return; }
       }
-      if (item.rowOnly) {
+      // Only clip a listing-page teaser. Never truncate a fetched vacancy detail page.
+      if (item.rowOnly && !needsDetailFetch) {
         const activeHtmlEnd = detailHtml.search(/open\s+for\s+applications\b/i);
         if (activeHtmlEnd >= 0) detailHtml = detailHtml.slice(0, activeHtmlEnd + "Open for Applications".length);
       }
       const body=cleanHtml(detailHtml), h1=detailHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i), titleTag=detailHtml.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
       const title=cleanHtml(item.rowOnly ? item.title : item.structured?(h1?.[1]||titleTag?.[1]||item.title):(h1?.[1]||titleTag?.[1]||item.title)).slice(0,240);
-      let scopedDescription = item.description || body;
-      // Keep row/card descriptions inside their own visible vacancy content.
-      // Some employer templates append the next vacancy's hidden teaser after this marker.
-      if (item.rowOnly) {
+      const hasSeparateDetail= item.rowOnly && detailUrl!==listingUrl;
+      let scopedDescription = hasSeparateDetail
+        ? [item.description || "", body].filter(Boolean).join(" ")
+        : (item.description || body);
+      // Keep listing cards/rows scoped to their own vacancy; fetched detail pages
+      // are already dedicated to one vacancy and must remain intact.
+      if (item.rowOnly && !hasSeparateDetail) {
         const activeEnd = scopedDescription.search(/open\s+for\s+applications\b/i);
         if (activeEnd >= 0) scopedDescription = scopedDescription.slice(0, activeEnd + "Open for Applications".length);
         const nextRef = scopedDescription.search(/\bVA-[A-Z0-9-]+\b/i);
         if (nextRef >= 0) scopedDescription = scopedDescription.slice(0, nextRef).trim();
       }
       const description = scopedDescription.slice(0,4000);
-      const rowDates=[...String(scopedDescription).matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map(x=>x[1]);
       const scopedText = (item.inline || item.rowOnly) ? scopedDescription : body;
-      const dateSource = item.rowOnly ? scopedDescription : detailHtml;
+      const dateSource = hasSeparateDetail ? detailHtml : (item.rowOnly ? scopedDescription : detailHtml);
       let deadline=item.deadline||findDeadline(scopedDescription)||findDeadline(scopedText)||extractHtmlDate(dateSource,"deadline")||null;
       const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       const normOrg = cleanHtml(org.name).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
@@ -456,7 +469,7 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const releaseKey = "scanner-release:2026-12-10-scan-log-fixed-v21";
+          const releaseKey = "scanner-release:2026-12-10-detail-fetch-dates-v22";
           const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
           if (!release) {
             const queuedAt = "queued:" + new Date().toISOString();
