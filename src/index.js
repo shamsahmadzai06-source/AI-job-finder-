@@ -421,8 +421,8 @@ async function scanOrg(env, org) {
       if (deadline && /(?:له.{0,100}څخه.{0,140}تر.{0,60}نېټې|از.{0,100}تا.{0,140}تاریخ)/i.test(scopedDescription) &&
           /(?:غوښتنلیک|درخواست|اسناد|تطبیق)/i.test(scopedDescription)) deadline = null;
       const status=isExpired ? "expired" : (item.structured&&deadline&&org.verification_status==="verified"?"open":"under_verification");
-      const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=? OR (org_id=? AND lower(title)=lower(?) AND (source_url=? OR source_url LIKE ?)) LIMIT 1")
-        .bind(fp,org.id,title,detailUrl,detailUrl+"#%").first();
+      const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=? OR (org_id=? AND lower(title)=lower(?) AND source_url=?) LIMIT 1")
+        .bind(fp,org.id,title,detailUrl).first();
       ex?updated++:added++;
       if (ex) {
         await env.DB.prepare("UPDATE jobs SET title=?,category=COALESCE(?,category),province=COALESCE(?,province),employment_type=COALESCE(?,employment_type),education=COALESCE(?,education),experience=COALESCE(?,experience),languages=COALESCE(?,languages),skills=COALESCE(?,skills),salary=COALESCE(?,salary),published_at=COALESCE(?,published_at),deadline=?,description=?,apply_url=COALESCE(?,apply_url),source_url=?,status=?,last_verified_at=?,fingerprint=? WHERE id=?")
