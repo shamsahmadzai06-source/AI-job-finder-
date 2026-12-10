@@ -476,8 +476,9 @@ export default {
         return o ? json(o) : json({ error: "Not found" }, 404);
       }
       if (path === "/api/stats") {
-        const s = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM organizations) orgs, (SELECT COUNT(*) FROM jobs) jobs, (SELECT MAX(started_at) FROM scan_logs) last_scan,(SELECT COUNT(*) FROM scan_logs WHERE result='success') ok,(SELECT COUNT(*) FROM scan_logs WHERE result='failed') failed").first();
-        return json(s);
+        const s = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM organizations) orgs, (SELECT COUNT(*) FROM jobs) jobs, (SELECT MAX(started_at) FROM scan_logs) last_scan,(SELECT COUNT(*) FROM scan_logs WHERE result='success') ok,(SELECT COUNT(*) FROM scan_logs WHERE result='failed') failed,(SELECT COUNT(*) FROM scan_logs WHERE result='skipped') skipped").first();
+        const recent_scans = (await env.DB.prepare("SELECT l.started_at,l.result,l.found,l.message,o.name org_name FROM scan_logs l LEFT JOIN organizations o ON o.id=l.org_id ORDER BY l.id DESC LIMIT 12").all()).results;
+        return json({ ...s, recent_scans });
       }
       if (path === "/api/auth/signup" && req.method === "POST") return signup(env, await req.json().catch(() => ({})));
       if (path === "/api/auth/login" && req.method === "POST") return login(env, await req.json().catch(() => ({})));
