@@ -275,23 +275,35 @@ async function scanOrg(env, org) {
       // from the following job cannot leak into this job description.
       const vacancyRefs = [...sectionText.matchAll(/\bVA-[A-Z0-9-]+\b/gi)];
       if (vacancyRefs.length > 1) sectionText = sectionText.slice(0, vacancyRefs[1].index).trim();
-      if (/(filled on|completed successfully|position filled|closed|expired)/i.test(sectionText)) continue;
+      if (/(filled on|completed successfully|position filled)/i.test(sectionText)) continue;
       if (!/(open for applications|apply to|submit application|deadline|closing date|apply now)/i.test(sectionText)) continue;
       const code = section.match(/\b(VA-[A-Z0-9-]+)\b/i)?.[1] || "heading-" + headings[hi].index;
       add({ title, url: url.href.split("#")[0], description: sectionText, sectionHtml: section.slice(0, 7000), deadline: findDeadline(sectionText), structured: false, rowOnly: true, inline: true, vacancyCode: code });
     }
-    // Read table-based vacancy boards in addition to linked cards and JSON-LD.
-    for (const row of html.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
-      const rowHtml=row[1], rowText=cleanHtml(rowHtml);
-      if (!/(deadline|closing|expires|expired|apply|vacancy|position|full.?time|part.?time)/i.test(rowText) || /\b(closed|expired|position filled)\b/i.test(rowText)) continue;
-      const cells=[...rowHtml.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(x=>cleanHtml(x[1])).filter(Boolean);
-      const titleCell=cells.find(x=>x.length>=5 && /(officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|کارمند|مدیر|انجنیر|استاد)/i.test(x));
-      if (!titleCell) continue;
-      const link=rowHtml.match(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/i);
-      let target=url.href; if(link){try{target=new URL(link[1],url).href;}catch{}}
-      if (!sameOfficialHost(target,org.website||url.origin)) continue;
-      const key=target+"#"+titleCell.toLowerCase().replace(/[^a-z0-9]+/g,"-");
-      add({title:titleCell,url:url.href.split("#")[0],description:rowText,sectionHtml:rowHtml,deadline:findDeadline(rowText),structured:false,rowOnly:true,inline:true,vacancyCode:key});
+    // Parse table vacancy boards with their column headers so Posted / Expired On
+    // dates are attached to the correct job row rather than lost in header markup.
+    for (const tableMatch of html.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)) {
+      const tableHtml=tableMatch[1], rows=[...tableHtml.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)];
+      if (!rows.length) continue;
+      let headers=[];
+      const headerRow=rows.find(row=>/<th\b/i.test(row[1]));
+      if(headerRow) headers=[...headerRow[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(x=>cleanHtml(x[1]).toLowerCase());
+      const postedIndex=headers.findIndex(x=>/(posted|publish|announcement\s+date|date\s+announced|date\s+issued)/i.test(x));
+      const deadlineIndex=headers.findIndex(x=>/(deadline|expired\s+on|closing|expiry|last\s+date)/i.test(x));
+      for(const row of rows){
+        const rowHtml=row[1], rowText=cleanHtml(rowHtml);
+        if(!rowText || /(position filled|filled on|completed successfully)/i.test(rowText)) continue;
+        const cells=[...rowHtml.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(x=>cleanHtml(x[1])).filter(Boolean);
+        const titleCell=cells.find(x=>x.length>=5 && /(officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|کارمند|مدیر|انجنیر|استاد)/i.test(x));
+        if(!titleCell) continue;
+        const published=postedIndex>=0?parseDateValue(cells[postedIndex]||""):null;
+        const deadline=(deadlineIndex>=0?parseDateValue(cells[deadlineIndex]||""):null)||findDeadline(rowText);
+        const link=rowHtml.match(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/i);
+        let target=url.href; if(link){try{target=new URL(link[1],url).href;}catch{}}
+        if(!sameOfficialHost(target,org.website||url.origin)) continue;
+        const key=target+"#"+titleCell.toLowerCase().replace(/[^a-z0-9]+/g,"-");
+        add({title:titleCell,url:url.href.split("#")[0],description:rowText,sectionHtml:rowHtml,deadline,published,structured:false,rowOnly:true,inline:true,vacancyCode:key});
+      }
     }
     let found=0,expired=0,added=0,updated=0,reviewed=0;
     for (const item of [...candidates.values()].slice(0,25)) {
@@ -325,7 +337,7 @@ async function scanOrg(env, org) {
       const rowDates=[...String(scopedDescription).matchAll(/\b(20\d{2}-\d{2}-\d{2})\b/g)].map(x=>x[1]);
       const scopedText = (item.inline || item.rowOnly) ? scopedDescription : body;
       const dateSource = item.rowOnly ? scopedDescription : detailHtml;
-      let deadline=(item.rowOnly ? null : item.deadline)||findDeadline(scopedDescription)||findDeadline(scopedText)||extractHtmlDate(dateSource,"deadline")||null;
+      let deadline=item.deadline||findDeadline(scopedDescription)||findDeadline(scopedText)||extractHtmlDate(dateSource,"deadline")||null;
       const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       const normOrg = cleanHtml(org.name).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       if (normTitle === normOrg || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) continue;
