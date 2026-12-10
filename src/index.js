@@ -31,7 +31,7 @@ async function listJobs(env, p) {
 // Scanner: real fetches only. Orgs without a verified careers_url are skipped, never faked.
 async function robotsAllows(base, path) {
   try {
-    const r = await fetch(new URL("/robots.txt", base), { headers: { "user-agent": "AIJobFinderAF/1.0" }, signal: AbortSignal.timeout(5000) });
+    const r = await fetch(new URL("/robots.txt", base), { headers: { "user-agent": "AIJobFinderAF/1.0" }, signal: AbortSignal.timeout(3000) });
     if (!r.ok) return true;
     let applies = false;
     for (const line of (await r.text()).split("\n")) {
@@ -306,7 +306,12 @@ async function scanOrg(env, org) {
       }
     }
     let found=0,expired=0,added=0,updated=0,reviewed=0;
-    const candidateList=[...candidates.values()].slice(0,12);
+    const seenCandidates=new Set();
+    const candidateList=[...candidates.values()].filter(item=>{
+      const key=cleanHtml(item.title).toLowerCase().replace(/[^a-z0-9]+/g," ").trim()+"|"+(item.published||"")+"|"+(item.deadline||"");
+      if(seenCandidates.has(key))return false;
+      seenCandidates.add(key);return true;
+    }).slice(0,8);
     for(let offset=0;offset<candidateList.length;offset+=4){
       await Promise.all(candidateList.slice(offset,offset+4).map(async item => {
       let detailHtml=item.rowOnly ? (item.sectionHtml || html) : html;
@@ -315,7 +320,7 @@ async function scanOrg(env, org) {
         try {
           const du=new URL(item.url);
           if (!(await robotsAllows(du.origin,du.pathname))) { reviewed++; return; }
-          const dr=await fetch(du,{headers:{"user-agent":"AIJobFinderAF/1.0"},signal:AbortSignal.timeout(6000)});
+          const dr=await fetch(du,{headers:{"user-agent":"AIJobFinderAF/1.0"},signal:AbortSignal.timeout(4000)});
           if (!dr.ok) { reviewed++; return; }
           detailHtml=(await dr.text()).slice(0,1000000);
         } catch { reviewed++; return; }
@@ -387,6 +392,8 @@ async function scanOrg(env, org) {
       found++;
       }));
     }
+    await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND lower(title) LIKE '%job vacancies%'").bind(org.id).run();
+    await env.DB.prepare("DELETE FROM jobs WHERE org_id=? AND source='scan' AND id NOT IN (SELECT MIN(id) FROM jobs WHERE org_id=? AND source='scan' GROUP BY lower(title),COALESCE(published_at,''),COALESCE(deadline,''))").bind(org.id,org.id).run();
     await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE id=?").bind(started,org.id).run();
     await log("success",found,`${found} official vacancy pages checked; ${reviewed} awaiting review; ${expired} expired`,added,updated,expired);
   } catch(e) {
@@ -425,7 +432,7 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const releaseKey = "scanner-release:2026-12-10-parallel-scanner-v18";
+          const releaseKey = "scanner-release:2026-12-10-fast-deduplicated-scanner-v19";
           const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
           if (!release) {
             const queuedAt = "queued:" + new Date().toISOString();
