@@ -197,7 +197,7 @@ function findApplyEmail(text) {
 }
 async function scanOrg(env, org) {
   const started = new Date().toISOString();
-  const log = (result, found, message, a = 0, u = 0, x = 0) => env.DB.prepare("INSERT INTO scan_logs (org_id,started_at,result,found,message,new_count,updated_count,expired_count) VALUES (?,?,?,?,?,?,?,?)").bind(org.id, started, result, message, a, u, x).run();
+  const log = (result, found, message, a = 0, u = 0, x = 0) => env.DB.prepare("INSERT INTO scan_logs (org_id,started_at,result,found,message,new_count,updated_count,expired_count) VALUES (?,?,?,?,?,?,?,?)").bind(org.id, started, result, found, message, a, u, x).run();
   const skipped = async message => {
     await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE id=?").bind(started, org.id).run();
     return log("skipped", 0, message);
@@ -446,7 +446,7 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const releaseKey = "scanner-release:2026-12-10-hourly-safe-scan-v20";
+          const releaseKey = "scanner-release:2026-12-10-scan-log-fixed-v21";
           const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
           if (!release) {
             const queuedAt = "queued:" + new Date().toISOString();
