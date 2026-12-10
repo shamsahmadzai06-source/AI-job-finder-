@@ -216,7 +216,7 @@ async function scanOrg(env, org) {
       const title = cleanHtml(item.title).slice(0,240);
       const norm = v => cleanHtml(v).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       // Never index an employer/page heading as a vacancy title.
-      if (norm(title) === norm(org.name) || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|job\s+vacancies?|available jobs|vacancies?\s*page)/i.test(title)) return;
+      if (norm(title) === norm(org.name) || /^(?:all\s+)?(?:jobs?|vacancies?|careers?|open\s+positions)$/i.test(title) || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|job\s+vacancies?|available jobs|vacancies?\s*page|link\s+for\s+vacancies|current\s+openings)/i.test(title)) return;
       if (title.length < 5 || !/(vacan|job|position|officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|advisor|analyst|associate|administrator|technician|secretary|clerk|nurse|midwife|doctor|pharmacist|psychologist|social worker|legal|procurement|logistics|human resources|\bhr\b|finance|accounting|data|information|communication|monitoring|evaluation|safeguarding|protection|outreach|community|agriculture|veterinary|laboratory|quality|supervisor|superintendent|head|chief|member|expert|executive|cfo|cto|ceo|board|professional|cleaner|cook|guard|security|warehouse|cashier|sales|marketing|support|representative|operator|translator|interpreter|researcher|lecturer|professor|وظیف|استخدام|بست|علمي غړي|ښوونک|آموزگار|مدیر|کارمند|متخصص|مشاور|انجنیر|قابل|داکتر|معلم|استاد|آمر|مسئول|همکار|مامور|کارشناس|حسابدار|پرستار)/i.test(title)) return;
       const candidateKey = item.rowOnly ? item.url.split("#")[0] + "#" + norm(title) : item.url.split("#")[0];
       candidates.set(candidateKey, { ...item, title });
@@ -264,7 +264,7 @@ async function scanOrg(env, org) {
     for (let hi = 0; hi < headings.length; hi++) {
       const title = cleanHtml(headings[hi][1]);
       if (title.length < 7 || title.length > 180 ||
-          !/(officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|advisor|lead)/i.test(title) ||
+          !/(officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|advisor|lead|analyst|associate|administrator|technician|secretary|clerk|nurse|midwife|doctor|pharmacist|expert|member|chief|procurement|logistics|finance|accounting|data|monitoring|evaluation|safeguarding|protection|outreach|community|agriculture|veterinary|laboratory|quality|supervisor|head|cleaner|cook|guard|security|warehouse|cashier|sales|marketing|support|representative|operator|translator|interpreter|researcher|lecturer|professor|وظیف|بست|کارمند|مدیر|استاد|انجنیر|معلم|آمر|متخصص|مشاور|حسابدار|پرستار)/i.test(title) ||
           /(application form|apply now|active opening|job archive|career|vacanc|organization of future society)/i.test(title)) continue;
       const start = headings[hi].index + headings[hi][0].length;
       const end = hi + 1 < headings.length ? headings[hi + 1].index : Math.min(html.length, start + 7000);
