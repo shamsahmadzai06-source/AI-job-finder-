@@ -142,9 +142,9 @@ function findPublished(text) { return findLabeledDate(text,"published"); }
 function extractHtmlDate(html, kind) {
   const source = String(html || "");
   const labels = kind === "deadline"
-    ? /(?:application\s+deadline|closing\s+date|last\s+date\s+to\s+apply|apply\s+before|applications?\s+close|valid\s+through|valid\s+until|expiry\s+date|expires?)/i
-    : /(?:date\s+posted|posted\s+on|posting\s+date|published\s+on|publication\s+date|date\s+of\s+announcement|announcement\s+date|advertisement\s+date|date\s+of\s+advertisement|advertised\s+on|date\s+issued)/i;
-  const datePattern = /(20\d{2}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/;
+    ? /(?:application\s+deadline|closing\s+date|last\s+date\s+to\s+apply|apply\s+before|applications?\s+close|valid\s+through|valid\s+until|expiry\s+date|expires?|مهلت\s+(?:نهایی|درخواست)|آخرین\s+مهلت|تاریخ\s+(?:ختم|پایان|انقضا)|د\s+غوښتنلیک\s+وروستۍ\s+نېټه|د\s+پای\s+نېټه)/i
+    : /(?:date\s+posted|posted\s+on|posting\s+date|published\s+on|publication\s+date|date\s+of\s+announcement|announcement\s+date|advertisement\s+date|date\s+of\s+advertisement|advertised\s+on|date\s+issued|تاریخ\s+(?:نشر|اعلان|انتشار|صدور)|د\s+(?:اعلان|نشر)\s+نېټه)/i;
+  const datePattern = /((?:20|13|14)\d{2}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -](?:20|13|14)\d{2}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4}|\d{1,2}\s+[\u0600-\u06FF]+\s+(?:13|14)\d{2})/;
   const metaNames = kind === "deadline"
     ? /(?:validthrough|valid_through|closingdate|closing_date|applicationdeadline|application_deadline|expires)/
     : /(?:datepublished|date_published|dateposted|date_posted|article:published_time|published_time)/;
@@ -217,7 +217,7 @@ async function scanOrg(env, org) {
       const norm = v => cleanHtml(v).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       // Never index an employer/page heading as a vacancy title.
       if (norm(title) === norm(org.name) || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|job\s+vacancies?|available jobs|vacancies?\s*page)/i.test(title)) return;
-      if (title.length < 5 || !/(vacan|job|position|officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|advisor|analyst|associate|administrator|technician|secretary|clerk|nurse|midwife|doctor|pharmacist|psychologist|social worker|legal|procurement|logistics|human resources|\bhr\b|finance|accounting|data|information|communication|monitoring|evaluation|safeguarding|protection|outreach|community|agriculture|veterinary|laboratory|quality|supervisor|superintendent|head|chief|cleaner|cook|guard|security|warehouse|cashier|sales|marketing|support|representative|operator|translator|interpreter|researcher|lecturer|professor|وظیف|استخدام|بست|آموزگار|ښوونک|مدیر|کارمند|متخصص|مشاور|انجنیر|قابل|داکتر|معلم|استاد|آمر|مسئول|همکار|مامور|کارشناس|حسابدار|پرستار)/i.test(title)) return;
+      if (title.length < 5 || !/(vacan|job|position|officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|advisor|analyst|associate|administrator|technician|secretary|clerk|nurse|midwife|doctor|pharmacist|psychologist|social worker|legal|procurement|logistics|human resources|\bhr\b|finance|accounting|data|information|communication|monitoring|evaluation|safeguarding|protection|outreach|community|agriculture|veterinary|laboratory|quality|supervisor|superintendent|head|chief|member|expert|executive|cfo|cto|ceo|board|professional|cleaner|cook|guard|security|warehouse|cashier|sales|marketing|support|representative|operator|translator|interpreter|researcher|lecturer|professor|وظیف|استخدام|بست|علمي غړي|ښوونک|آموزگار|مدیر|کارمند|متخصص|مشاور|انجنیر|قابل|داکتر|معلم|استاد|آمر|مسئول|همکار|مامور|کارشناس|حسابدار|پرستار)/i.test(title)) return;
       const candidateKey = item.rowOnly ? item.url.split("#")[0] + "#" + norm(title) : item.url.split("#")[0];
       candidates.set(candidateKey, { ...item, title });
     };
