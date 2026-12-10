@@ -102,7 +102,7 @@ function parseDateValue(v, monthFirst = false) {
     const a=+m[1], b=+m[2], year=+m[3];
     // Afghan official notices often use Solar Hijri years (13xx/14xx).
     // Do not misinterpret those as Gregorian dates.
-    if (year >= 1300 && year <= 1499) return jalaliToGregorian(year, monthFirst ? a : b, monthFirst ? b : a);
+    if (year >= 1300 && year <= 1499) return jalaliToGregorian(year, b, a);
     if (year < 1900 || year > 2200) return null;
     let day, month;
     if (monthFirst && a <= 12 && b <= 31) { month=a; day=b; }
@@ -133,7 +133,7 @@ function findLabeledDate(text, kind) {
   const re = new RegExp(labels.source + "[^\\n]{0,180}?" + date.source, "gi");
   for (const m of s.matchAll(re)) {
     const raw=m[0].match(date)?.[0];
-    const parsed=parseDateValue(raw,kind==="deadline" && /expires?|expiry|valid through|تاریخ انقضا/i.test(m[0]));
+    const parsed=parseDateValue(raw);
     if(parsed)return parsed;
   }
   return null;
