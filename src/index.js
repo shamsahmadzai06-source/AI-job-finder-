@@ -67,6 +67,26 @@ function normalizeDateDigits(value) {
     return String(p >= 0 ? p : "٠١٢٣٤٥٦٧٨٩".indexOf(ch));
   }).replace(/[‐‑‒–—]/g, "-").trim();
 }
+function jalaliToGregorian(jy, jm, jd) {
+  if (jm < 1 || jm > 12 || jd < 1 || jd > (jm <= 6 ? 31 : jm <= 11 ? 30 : 29)) return null;
+  jy += 1595;
+  let days = -355668 + 365 * jy + Math.floor(jy / 33) * 8 + Math.floor(((jy % 33) + 3) / 4) + jd
+    + (jm < 7 ? (jm - 1) * 31 : (jm - 7) * 30 + 186);
+  let gy = 400 * Math.floor(days / 146097); days %= 146097;
+  if (days > 36524) { gy += 100 * Math.floor(--days / 36524); days %= 36524; if (days >= 365) days++; }
+  gy += 4 * Math.floor(days / 1461); days %= 1461;
+  if (days > 365) { gy += Math.floor((days - 1) / 365); days = (days - 1) % 365; }
+  let gd = days + 1;
+  const monthDays = [0,31,((gy % 4 === 0 && gy % 100 !== 0) || gy % 400 === 0) ? 29 : 28,31,30,31,30,31,31,30,31,30,31];
+  let gm = 1;
+  while (gm <= 12 && gd > monthDays[gm]) { gd -= monthDays[gm]; gm++; }
+  return validDateParts(gy, gm, gd) ? gy+"-"+String(gm).padStart(2,"0")+"-"+String(gd).padStart(2,"0") : null;
+}
+function parseAfghanMonthDate(value) {
+  const months = {"حمل":1,"وری":1,"ثور":2,"غویی":2,"جوزا":3,"غبرګولی":3,"سرطان":4,"چنګاښ":4,"اسد":5,"زمری":5,"سنبله":6,"وږی":6,"میزان":7,"تله":7,"عقرب":8,"لړم":8,"قوس":9,"لیندۍ":9,"جدی":10,"مرغومی":10,"دلو":11,"سلواغه":11,"حوت":12,"کب":12};
+  const m=String(value||"").match(/^(\d{1,2})\s+([\u0600-\u06FF]+)\s+(13\d{2}|14\d{2})$/);
+  return m ? jalaliToGregorian(+m[3],months[m[2]],+m[1]) : null;
+}
 function validDateParts(year, month, day) {
   if (!Number.isInteger(year) || year < 1900 || year > 2200 || month < 1 || month > 12 || day < 1) return false;
   const d = new Date(Date.UTC(year, month - 1, day));
@@ -82,7 +102,7 @@ function parseDateValue(v, monthFirst = false) {
     const a=+m[1], b=+m[2], year=+m[3];
     // Afghan official notices often use Solar Hijri years (13xx/14xx).
     // Do not misinterpret those as Gregorian dates.
-    if (year < 1900 || year > 2200) return null;
+    if (year >= 1300 && year <= 1499) return jalaliToGregorian(year, monthFirst ? a : b, monthFirst ? b : a);\n    if (year < 1900 || year > 2200) return null;
     let day, month;
     if (monthFirst && a <= 12 && b <= 31) { month=a; day=b; }
     else if (b <= 12 && a <= 31) { day=a; month=b; }
