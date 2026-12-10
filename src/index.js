@@ -8,7 +8,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 function computeStatus(j) {
   if (j.status === "pending_review") return "under_verification";
   if (["filled", "source_unavailable", "rejected"].includes(j.status)) return j.status;
-  if (!j.deadline) return j.status === "open" ? "open" : "under_verification";
+  if (!j.deadline) return "under_verification";
   const d = (new Date(j.deadline) - new Date(today())) / 864e5;
   if (d < 0) return "expired";
   if (d <= 7) return "closing_soon";
@@ -141,6 +141,8 @@ function extractHtmlDate(html, kind) {
     const parsed = parseDateValue(date, kind === "deadline" && /expires?|expiry|valid through/i.test(m[0]));
     if (parsed) return parsed;
   }
+  const labeled = kind === "deadline" ? findDeadline(text) : findPublished(text);
+  if (labeled) return labeled;
   return null;
 }
 function extractJobFacts(text) {
@@ -404,7 +406,7 @@ export default {
       }
       if (path === "/api/organizations") {
         const { results } = await env.DB.prepare(`SELECT o.*, (SELECT COUNT(*) FROM jobs WHERE org_id=o.id) AS total_jobs,
-          (SELECT COUNT(*) FROM jobs WHERE org_id=o.id AND (deadline IS NULL OR deadline>=?)) AS open_jobs FROM organizations o ORDER BY name`).bind(today()).all();
+          (SELECT COUNT(*) FROM jobs WHERE org_id=o.id AND deadline IS NOT NULL AND deadline>=? AND status NOT IN ('expired','filled','rejected','source_unavailable')) AS open_jobs FROM organizations o ORDER BY name`).bind(today()).all();
         return json(results);
       }
       if ((m = path.match(/^\/api\/organizations\/(\d+)$/))) {
@@ -437,7 +439,7 @@ export default {
           const row = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=?").bind(me.id).first();
           const prof = row ? JSON.parse(row.data) : {};
           const { results } = await env.DB.prepare(`SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id
-            WHERE (j.deadline IS NULL OR j.deadline>=?) AND j.status NOT IN ('expired','filled','rejected','source_unavailable','pending_review') ORDER BY j.published_at DESC LIMIT 300`).bind(today()).all();
+            WHERE j.deadline IS NOT NULL AND j.deadline>=? AND j.status NOT IN ('expired','filled','rejected','source_unavailable','pending_review') ORDER BY j.published_at DESC LIMIT 300`).bind(today()).all();
           const out = results.map(j => ({ ...j, status: computeStatus(j), match: matchJob(prof, j) })).filter(j => j.match.score !== null).sort((a, b) => b.match.score - a.match.score).slice(0, 20);
           return json(out);
         }
