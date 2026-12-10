@@ -312,7 +312,7 @@ async function scanOrg(env, org) {
       const key=cleanHtml(item.title).toLowerCase().replace(/[^a-z0-9]+/g," ").trim()+"|"+(item.published||"")+"|"+(item.deadline||"");
       if(seenCandidates.has(key))return false;
       seenCandidates.add(key);return true;
-    }).slice(0,20);
+    }).slice(0,10);
     for(let offset=0;offset<candidateList.length;offset+=4){
       await Promise.all(candidateList.slice(offset,offset+4).map(async item => {
       let detailHtml=item.rowOnly ? (item.sectionHtml || html) : html;
@@ -402,10 +402,13 @@ async function scanOrg(env, org) {
     await log("failed",0,String(e).slice(0,200));
   }
 }
-async function runScan(env, limit = 10) {
+async function runScan(env, limit = 2) {
+  // Keep each Worker invocation below the platform's outbound-request budget.
+  // The hourly cron rotates through the full official-source registry.
+  const safeLimit = Math.max(1, Math.min(2, Number(limit) || 2));
   const { results } = await env.DB.prepare(`SELECT * FROM organizations WHERE verification_status IN ('verified','unverified') AND careers_url IS NOT NULL AND is_demo=0
-    ORDER BY CASE WHEN last_scan_at LIKE 'queued:%' THEN 0 WHEN last_scan_at IS NULL THEN 1 ELSE 2 END, COALESCE(last_scan_at,'') ASC LIMIT ?`).bind(limit).all();
-  await Promise.all(results.map(o => scanOrg(env, o)));
+    ORDER BY CASE WHEN last_scan_at LIKE 'queued:%' THEN 0 WHEN last_scan_at IS NULL THEN 1 ELSE 2 END, COALESCE(last_scan_at,'') ASC LIMIT ?`).bind(safeLimit).all();
+  for (const org of results) await scanOrg(env, org);
   return results.length;
 }
 
