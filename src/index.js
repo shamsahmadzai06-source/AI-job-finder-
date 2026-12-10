@@ -111,6 +111,8 @@ function parseDateValue(v, monthFirst = false) {
     else return null;
     return validDateParts(year,month,day) ? year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0") : null;
   }
+  const afghanMonth = parseAfghanMonthDate(raw);
+  if (afghanMonth) return afghanMonth;
   let day, monthName, year;
   m=raw.match(/^(\d{1,2})\s+([A-Za-z]{3,9}),?\s+(20\d{2})$/);
   if(m){day=+m[1];monthName=m[2];year=+m[3];}
