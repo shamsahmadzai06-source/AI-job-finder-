@@ -217,7 +217,7 @@ async function scanOrg(env, org) {
       const norm = v => cleanHtml(v).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       // Never index an employer/page heading as a vacancy title.
       if (norm(title) === norm(org.name) || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|job\s+vacancies?|available jobs|vacancies?\s*page)/i.test(title)) return;
-      if (title.length < 5 || !/(vacan|job|position|officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|master trainer|finance|project|monitoring|field|وظیف|استخدام)/i.test(title)) return;
+      if (title.length < 5 || !/(vacan|job|position|officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|advisor|analyst|associate|administrator|technician|secretary|clerk|nurse|midwife|doctor|pharmacist|psychologist|social worker|legal|procurement|logistics|human resources|\bhr\b|finance|accounting|data|information|communication|monitoring|evaluation|safeguarding|protection|outreach|community|agriculture|veterinary|laboratory|quality|supervisor|superintendent|head|chief|cleaner|cook|guard|security|warehouse|cashier|sales|marketing|support|representative|operator|translator|interpreter|researcher|lecturer|professor|وظیف|استخدام|بست|آموزگار|ښوونک|مدیر|کارمند|متخصص|مشاور|انجنیر|قابل|داکتر|معلم|استاد|آمر|مسئول|همکار|مامور|کارشناس|حسابدار|پرستار)/i.test(title)) return;
       const candidateKey = item.rowOnly ? item.url.split("#")[0] + "#" + norm(title) : item.url.split("#")[0];
       candidates.set(candidateKey, { ...item, title });
     };
@@ -286,23 +286,24 @@ async function scanOrg(env, org) {
       const tableHtml=tableMatch[1], rows=[...tableHtml.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)];
       if (!rows.length) continue;
       let headers=[];
-      const headerRow=rows.find(row=>/<th\b/i.test(row[1]));
+      const headerRow=rows.find(row=>/<th\b/i.test(row[1])) || rows[0];
       if(headerRow) headers=[...headerRow[1].matchAll(/<t[hd]\b[^>]*>([\s\S]*?)<\/t[hd]>/gi)].map(x=>cleanHtml(x[1]).toLowerCase());
-      const postedIndex=headers.findIndex(x=>/(posted|publish|announcement\s+date|date\s+announced|date\s+issued)/i.test(x));
-      const deadlineIndex=headers.findIndex(x=>/(deadline|expired\s+on|closing|expiry|last\s+date)/i.test(x));
+      const postedIndex=headers.findIndex(x=>/(posted|publish|announcement\s+date|date\s+announced|date\s+issued|نشر|اعلان|نشرېدو|اعلانېدو)/i.test(x));
+      const deadlineIndex=headers.findIndex(x=>/(deadline|expired\s+on|closing|expiry|last\s+date|مهلت|ختم|پای)/i.test(x));
       for(const row of rows){
         const rowHtml=row[1], rowText=cleanHtml(rowHtml);
         if(!rowText || /(position filled|filled on|completed successfully)/i.test(rowText)) continue;
-        const cells=[...rowHtml.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(x=>cleanHtml(x[1])).filter(Boolean);
-        const titleCell=cells.find(x=>x.length>=5 && /(officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|کارمند|مدیر|انجنیر|استاد)/i.test(x));
+        const cells=[...rowHtml.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map(x=>cleanHtml(x[1]));
+        const titleCell=cells.find(x=>x.length>=5 && /(officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|analyst|administrator|technician|secretary|clerk|nurse|doctor|finance|procurement|logistics|data|monitoring|evaluation|supervisor|کارمند|مدیر|انجنیر|استاد|متخصص|مشاور|بست|آموزگار|ښوونک|حسابدار|پرستار)/i.test(x));
         if(!titleCell) continue;
-        const published=postedIndex>=0?parseDateValue(cells[postedIndex]||""):null;
-        const deadline=(deadlineIndex>=0?parseDateValue(cells[deadlineIndex]||""):null)||findDeadline(rowText);
+        const cellDate=(v,kind)=>parseDateValue(v||"")||(kind==="published"?findPublished(v||""):findDeadline(v||""));
+        const published=postedIndex>=0?cellDate(cells[postedIndex],"published"):null;
+        const deadline=(deadlineIndex>=0?cellDate(cells[deadlineIndex],"deadline"):null)||findDeadline(rowText);
         const link=rowHtml.match(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/i);
         let target=url.href; if(link){try{target=new URL(link[1],url).href;}catch{}}
         if(!sameOfficialHost(target,org.website||url.origin)) continue;
         const key=target+"#"+titleCell.toLowerCase().replace(/[^a-z0-9]+/g,"-");
-        add({title:titleCell,url:url.href.split("#")[0],description:rowText,sectionHtml:rowHtml,deadline,published,structured:false,rowOnly:true,inline:true,vacancyCode:key});
+        add({title:titleCell,url:url.href.split("#")[0],detailUrl:target,description:rowText,sectionHtml:rowHtml,deadline,published,apply:target!==url.href?target:null,structured:false,rowOnly:true,inline:true,vacancyCode:key});
       }
     }
     let found=0,expired=0,added=0,updated=0,reviewed=0;
@@ -311,11 +312,11 @@ async function scanOrg(env, org) {
       const key=cleanHtml(item.title).toLowerCase().replace(/[^a-z0-9]+/g," ").trim()+"|"+(item.published||"")+"|"+(item.deadline||"");
       if(seenCandidates.has(key))return false;
       seenCandidates.add(key);return true;
-    }).slice(0,8);
+    }).slice(0,20);
     for(let offset=0;offset<candidateList.length;offset+=4){
       await Promise.all(candidateList.slice(offset,offset+4).map(async item => {
       let detailHtml=item.rowOnly ? (item.sectionHtml || html) : html;
-      let detailUrl=item.rowOnly ? url.href.split("#")[0] : item.url;
+      let detailUrl=item.rowOnly ? (item.detailUrl || (item.url !== url.href ? item.url : url.href)).split("#")[0] : item.url;
       if (!item.rowOnly && !item.inline && (!item.structured || item.url!==url.href)) {
         try {
           const du=new URL(item.url);
@@ -376,7 +377,7 @@ async function scanOrg(env, org) {
       const published=item.published||findPublished(scopedDescription)||findPublished(scopedText)||extractHtmlDate(dateSource,"published")||findPublished(applyBody)||extractHtmlDate(applyBody,"published")||null;
       const status=isExpired ? "expired" : (item.structured&&deadline&&org.verification_status==="verified"?"open":"under_verification");
       const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=? OR (org_id=? AND lower(title)=lower(?) AND (source_url=? OR source_url LIKE ?)) LIMIT 1")
-        .bind(fp,org.id,title,url.href.split("#")[0],url.href.split("#")[0]+"#%").first();
+        .bind(fp,org.id,title,detailUrl,detailUrl+"#%").first();
       ex?updated++:added++;
       if (ex) {
         await env.DB.prepare("UPDATE jobs SET title=?,category=COALESCE(?,category),province=COALESCE(?,province),employment_type=COALESCE(?,employment_type),education=COALESCE(?,education),experience=COALESCE(?,experience),languages=COALESCE(?,languages),skills=COALESCE(?,skills),salary=COALESCE(?,salary),published_at=COALESCE(?,published_at),deadline=?,description=?,apply_url=COALESCE(?,apply_url),source_url=?,status=?,last_verified_at=?,fingerprint=? WHERE id=?")
