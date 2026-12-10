@@ -53,12 +53,16 @@ function cleanHtml(value) {
     .replace(/&quot;/gi, '"').replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, "<").replace(/&gt;/gi, ">")
     .replace(/\s+/g, " ").trim();
 }
-function sameOfficialHost(candidate, official) {
+function sameOfficialHost(candidate, official, careersUrl = null) {
   try {
-    const a = new URL(candidate), b = new URL(official);
-    const root = b.hostname.toLowerCase().replace(/^www\./, "");
+    const a = new URL(candidate);
     const host = a.hostname.toLowerCase().replace(/^www\./, "");
-    return a.protocol === "https:" && (host === root || host.endsWith("." + root));
+    const roots = [official, careersUrl].filter(Boolean).map(value => {
+      try { return new URL(value).hostname.toLowerCase().replace(/^www\./, ""); } catch { return ""; }
+    }).filter(Boolean);
+    // A different recruitment host is allowed only when the employer's official
+    // careers_url explicitly points to it (e.g. an employer-linked Workday portal).
+    return a.protocol === "https:" && roots.some(root => host === root || host.endsWith("." + root));
   } catch { return false; }
 }
 function normalizeDateDigits(value) {
@@ -200,7 +204,7 @@ async function scanOrg(env, org) {
   };
   try {
     const url = new URL(org.careers_url);
-    if (url.protocol !== "https:" || !sameOfficialHost(url.href, org.website || url.origin))
+    if (url.protocol !== "https:" || !sameOfficialHost(url.href, org.website || url.origin, org.careers_url))
       return skipped("Careers URL is not on the registered official domain");
     if (!(await robotsAllows(url.origin, url.pathname))) return skipped("Blocked by robots.txt");
     const r = await fetch(url, { headers: { "user-agent": "AIJobFinderAF/1.0 (+official vacancy index)" }, signal: AbortSignal.timeout(12000) });
@@ -212,7 +216,7 @@ async function scanOrg(env, org) {
     }
     const candidates = new Map();
     const add = item => {
-      if (!item.title || !item.url || !sameOfficialHost(item.url, org.website || url.origin)) return;
+      if (!item.title || !item.url || !sameOfficialHost(item.url, org.website || url.origin, org.careers_url)) return;
       const title = cleanHtml(item.title).slice(0,240);
       const norm = v => cleanHtml(v).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       // Never index an employer/page heading as a vacancy title.
@@ -256,7 +260,7 @@ async function scanOrg(env, org) {
       if (href.includes("#") || /(application form|online application|apply now|active vacancies|job archive|careers? portal)/i.test(label)) continue;
       if (!/(job|vacan|career|position|officer|manager|assistant|coordinator|specialist|engineer|teacher|driver|وظیف|استخدام)/i.test(href+" "+label)) continue;
       let target; try { target=new URL(href,url).href; } catch { continue; }
-      if (!sameOfficialHost(target,org.website||url.origin)) continue;
+      if (!sameOfficialHost(target,org.website||url.origin,org.careers_url)) continue;
       if (!candidates.has(target)) add({title:label,url:target,description:"",structured:false});
     }
     // Extract job headings with their own nearby text; headings are often not linked.
@@ -301,7 +305,7 @@ async function scanOrg(env, org) {
         const deadline=(deadlineIndex>=0?cellDate(cells[deadlineIndex],"deadline"):null)||findDeadline(rowText);
         const link=rowHtml.match(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/i);
         let target=url.href; if(link){try{target=new URL(link[1],url).href;}catch{}}
-        if(!sameOfficialHost(target,org.website||url.origin)) continue;
+        if(!sameOfficialHost(target,org.website||url.origin,org.careers_url)) continue;
         const key=target+"#"+titleCell.toLowerCase().replace(/[^a-z0-9]+/g,"-");
         add({title:titleCell,url:url.href.split("#")[0],detailUrl:target,description:rowText,sectionHtml:rowHtml,deadline,published,apply:target!==url.href?target:null,structured:false,rowOnly:true,inline:true,vacancyCode:key});
       }
@@ -364,7 +368,7 @@ async function scanOrg(env, org) {
       // Many employers publish the announcement date and closing date only on the
       // vacancy detail page linked by their Apply button, not on the careers listing.
       let applyBody="";
-      if (apply && /^https:\/\//i.test(apply) && sameOfficialHost(apply,org.website||url.origin)) {
+      if (apply && /^https:\/\//i.test(apply) && sameOfficialHost(apply,org.website||url.origin,org.careers_url)) {
         try {
           const au=new URL(apply), du=new URL(detailUrl);
           if (au.href.split("#")[0]!==du.href.split("#")[0] && await robotsAllows(au.origin,au.pathname)) {
