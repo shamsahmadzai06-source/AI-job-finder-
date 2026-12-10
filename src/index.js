@@ -102,7 +102,8 @@ function parseDateValue(v, monthFirst = false) {
     const a=+m[1], b=+m[2], year=+m[3];
     // Afghan official notices often use Solar Hijri years (13xx/14xx).
     // Do not misinterpret those as Gregorian dates.
-    if (year >= 1300 && year <= 1499) return jalaliToGregorian(year, monthFirst ? a : b, monthFirst ? b : a);\n    if (year < 1900 || year > 2200) return null;
+    if (year >= 1300 && year <= 1499) return jalaliToGregorian(year, monthFirst ? a : b, monthFirst ? b : a);
+    if (year < 1900 || year > 2200) return null;
     let day, month;
     if (monthFirst && a <= 12 && b <= 31) { month=a; day=b; }
     else if (b <= 12 && a <= 31) { day=a; month=b; }
@@ -126,7 +127,7 @@ function findLabeledDate(text, kind) {
   const labels = kind === "deadline"
     ? /(?:application\s+deadline|deadline|closing\s+date|apply\s+before|applications?\s+close|last\s+date(?:\s+to\s+apply)?|expires?|expiry\s+date|valid\s+(?:through|until)|مهلت\s+(?:نهایی|درخواست|ارسال)|آخرین\s+مهلت|تاریخ\s+(?:ختم|پایان)|تاریخ\s+آخرین\s+درخواست|تاریخ\s+انقضا|د\s+غوښتنلیک\s+وروستۍ\s+نېټه|د\s+پای\s+نېټه)/i
     : /(?:announcement\s+date|announce\s+date|date\s+announced|opening\s+date|date\s+of\s+announcement|date\s+of\s+advertisement|advertisement\s+date|date\s+of\s+posting|posting\s+date|posted\s+date|date\s+posted|posted\s+on|published\s+on|publication\s+date|issue\s+date|advertised\s+on|تاریخ\s+(?:نشر|اعلان|انتشار)|تاریخ\s+صدور|د\s+(?:اعلان|نشر)\s+نېټه)/i;
-  const date = /(20\d{2}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+20\d{2}|[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2})/;
+  const date = /((?:20|13|14)\d{2}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -](?:20|13|14)\d{2}|\d{1,2}\s+[A-Za-z]{3,9},?\s+20\d{2}|[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2}|\d{1,2}\s+[\u0600-\u06FF]+\s+(?:13|14)\d{2})/
   const re = new RegExp(labels.source + "[^\\n]{0,180}?" + date.source, "gi");
   for (const m of s.matchAll(re)) {
     const raw=m[0].match(date)?.[0];
