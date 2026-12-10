@@ -306,14 +306,16 @@ async function scanOrg(env, org) {
       }
     }
     let found=0,expired=0,added=0,updated=0,reviewed=0;
-    for (const item of [...candidates.values()].slice(0,25)) {
+    const candidateList=[...candidates.values()].slice(0,12);
+    for(let offset=0;offset<candidateList.length;offset+=4){
+      await Promise.all(candidateList.slice(offset,offset+4).map(async item => {
       let detailHtml=item.rowOnly ? (item.sectionHtml || html) : html;
       let detailUrl=item.rowOnly ? url.href.split("#")[0] : item.url;
       if (!item.rowOnly && !item.inline && (!item.structured || item.url!==url.href)) {
         try {
           const du=new URL(item.url);
-          if (!(await robotsAllows(du.origin,du.pathname))) { reviewed++; continue; }
-          const dr=await fetch(du,{headers:{"user-agent":"AIJobFinderAF/1.0"},signal:AbortSignal.timeout(10000)});
+          if (!(await robotsAllows(du.origin,du.pathname))) { reviewed++; return; }
+          const dr=await fetch(du,{headers:{"user-agent":"AIJobFinderAF/1.0"},signal:AbortSignal.timeout(6000)});
           if (!dr.ok) { reviewed++; continue; }
           detailHtml=(await dr.text()).slice(0,1000000);
         } catch { reviewed++; continue; }
@@ -360,7 +362,7 @@ async function scanOrg(env, org) {
         try {
           const au=new URL(apply), du=new URL(detailUrl);
           if (au.href.split("#")[0]!==du.href.split("#")[0] && await robotsAllows(au.origin,au.pathname)) {
-            const ar=await fetch(au,{headers:{"user-agent":"AIJobFinderAF/1.0"},signal:AbortSignal.timeout(10000)});
+            const ar=await fetch(au,{headers:{"user-agent":"AIJobFinderAF/1.0"},signal:AbortSignal.timeout(6000)});
             if(ar.ok) applyBody=cleanHtml((await ar.text()).slice(0,1000000));
           }
         } catch {}
@@ -383,6 +385,7 @@ async function scanOrg(env, org) {
       }
       if(status==="pending_review") reviewed++;
       found++;
+      }));
     }
     await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE id=?").bind(started,org.id).run();
     await log("success",found,`${found} official vacancy pages checked; ${reviewed} awaiting review; ${expired} expired`,added,updated,expired);
@@ -422,7 +425,7 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const releaseKey = "scanner-release:2026-12-10-strong-date-extraction-v17";
+          const releaseKey = "scanner-release:2026-12-10-parallel-scanner-v18";
           const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
           if (!release) {
             const queuedAt = "queued:" + new Date().toISOString();
@@ -432,8 +435,7 @@ export default {
           } else {
             const queuedAt = new Date().toISOString();
             const queued = await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE last_scan_at IS NULL AND careers_url IS NOT NULL AND is_demo=0").bind("queued:" + queuedAt).run();
-            const queuedCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM organizations WHERE last_scan_at LIKE 'queued:%' AND careers_url IS NOT NULL AND is_demo=0").first();
-            if ((queued.meta?.changes || 0) > 0 || (queuedCount?.n || 0) > 0) ctx.waitUntil(runScan(env, 25));
+            if ((queued.meta?.changes || 0) > 0) ctx.waitUntil(runScan(env, 25));
           }
         }
         return json(await listJobs(env, p));
