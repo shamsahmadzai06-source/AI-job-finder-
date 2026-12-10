@@ -436,13 +436,13 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const releaseKey = "scanner-release:2026-12-10-fast-deduplicated-scanner-v19";
+          const releaseKey = "scanner-release:2026-12-10-hourly-safe-scan-v20";
           const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
           if (!release) {
             const queuedAt = "queued:" + new Date().toISOString();
             await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE careers_url IS NOT NULL AND is_demo=0 AND verification_status IN ('verified','unverified')").bind(queuedAt).run();
             await env.DB.prepare("INSERT INTO scan_logs (org_id,started_at,result,found,message) VALUES (0,?,'release',0,?)").bind(new Date().toISOString(),releaseKey).run();
-            ctx.waitUntil(Promise.all([runScan(env, 25), runLogos(env, 25)]));
+            ctx.waitUntil(Promise.all([runScan(env, 2), runLogos(env, 5)]));
           } else {
             const queuedAt = new Date().toISOString();
             const queued = await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE last_scan_at IS NULL AND careers_url IS NOT NULL AND is_demo=0").bind("queued:" + queuedAt).run();
