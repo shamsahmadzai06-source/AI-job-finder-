@@ -319,6 +319,12 @@ async function scanOrg(env, org) {
     }).slice(0,10);
     for(let offset=0;offset<candidateList.length;offset+=4){
       await Promise.all(candidateList.slice(offset,offset+4).map(async item => {
+      // UNHCR's linked Workday portal is global; only accept job-detail paths
+      // explicitly located in Afghanistan, never unrelated country vacancies.
+      if (/UNHCR/i.test(org.name)) {
+        let jobPath = ""; try { jobPath = new URL(item.url).pathname; } catch {}
+        if (!/Afghanistan/i.test(jobPath)) return;
+      }
       let detailHtml=item.rowOnly ? (item.sectionHtml || html) : html;
       let detailUrl=item.rowOnly ? (item.detailUrl || (item.url !== url.href ? item.url : url.href)).split("#")[0] : item.url;
       if (!item.rowOnly && !item.inline && (!item.structured || item.url!==url.href)) {
