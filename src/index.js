@@ -435,7 +435,7 @@ async function runLogos(env, limit = 10) {
   }));
   return { checked: results.length, found: outcomes.reduce((n, x) => n + x.found, 0), fallback: outcomes.reduce((n, x) => n + x.fallback, 0), missing: outcomes.reduce((n, x) => n + x.missing, 0) };
 }
-const nextCron = () => { const d = new Date(); d.setUTCMinutes(0, 0, 0); do d.setUTCHours(d.getUTCHours() + 1); while (d.getUTCHours() % 6); return d.toISOString(); };
+const nextCron = () => { const d = new Date(); d.setUTCSeconds(0, 0); d.setUTCMinutes(Math.floor(d.getUTCMinutes() / 10) * 10 + 10); return d.toISOString(); };
 const cap = (o, n = 500) => typeof o === "string" ? o.slice(0, n) : o;
 
 export default {
