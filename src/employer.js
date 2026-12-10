@@ -9,7 +9,7 @@ const bad = (field, message, s = 400) => J({ error: "validation", field, message
 export function cleanJob(b) {
   const txt = (k, max, req) => { const v = String(b[k] ?? "").trim(); if (req && !v) return [null, `${k} is required`]; if (v.length > max) return [null, `${k} is too long`]; return [v || null]; };
   const out = {};
-  for (const [k, max, req] of [["title", 150, 1], ["category", 100], ["province", 60, 1], ["district", 100], ["education", 100], ["experience", 100], ["languages", 200], ["skills", 500], ["salary", 100],
+  for (const [k, max, req] of [["title", 150, 1], ["category", 100], ["province", 60, 1], ["district", 100], ["location_details", 300], ["location_type", 30], ["education", 200], ["experience", 200], ["languages", 200], ["skills", 1000], ["salary", 100], ["salary_currency", 10], ["salary_period", 30], ["work_hours", 100], ["contract_duration", 100], ["benefits", 1500],
     ["description", 8000, 1], ["responsibilities", 4000], ["qualifications", 4000], ["apply_instructions", 2000]]) {
     const [v, e] = txt(k, max, req); if (e) return { field: k, message: e }; out[k] = v;
   }
@@ -18,11 +18,21 @@ export function cleanJob(b) {
   const et = String(b.employment_type || "").trim();
   if (!TYPES.includes(et)) return { field: "employment_type", message: "invalid employment type" };
   out.employment_type = et;
+  const posted = String(b.published_at || today());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(posted) || isNaN(new Date(posted))) return { field: "published_at", message: "published_at must be YYYY-MM-DD" };
+  out.published_at = posted;
+  const locType = String(b.location_type || "On-site");
+  if (!["On-site","Hybrid","Remote"].includes(locType)) return { field: "location_type", message: "invalid location type" };
+  out.location_type = locType;
+  const openings = b.openings === "" || b.openings == null ? null : Number(b.openings);
+  if (openings !== null && (!Number.isInteger(openings) || openings < 1 || openings > 10000)) return { field: "openings", message: "openings must be a positive whole number" };
+  out.openings = openings;
   const dl = String(b.deadline || "");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dl) || isNaN(new Date(dl))) return { field: "deadline", message: "deadline must be YYYY-MM-DD" };
   if (dl < today()) return { field: "deadline", message: "deadline is in the past" };
   if ((new Date(dl) - new Date(today())) / 864e5 > 366) return { field: "deadline", message: "deadline is more than one year away" };
   out.deadline = dl;
+  if (dl < posted) return { field: "deadline", message: "deadline cannot be before publication date" };
   const url = String(b.apply_url || "").trim(), em = String(b.apply_email || "").trim();
   if (url && !/^https:\/\/[^\s]+$/.test(url)) return { field: "apply_url", message: "apply_url must start with https://" };
   if (em && !EMAIL.test(em)) return { field: "apply_email", message: "invalid apply_email" };
@@ -78,9 +88,9 @@ export async function employer(env, req, path, me) {
     const j = c.ok, fp = ["emp", +b.org_id, j.title, j.deadline].join("|").toLowerCase();
     if (await env.DB.prepare("SELECT 1 x FROM jobs WHERE fingerprint=?").bind(fp).first()) return J({ error: "duplicate", message: "This vacancy already exists" }, 409);
     const st = env.AUTO_PUBLISH_EMPLOYER_JOBS === "1" ? "open" : "pending_review", now = new Date().toISOString();
-    await env.DB.prepare(`INSERT INTO jobs (org_id,title,category,province,district,employment_type,education,experience,languages,skills,salary,published_at,deadline,description,responsibilities,qualifications,apply_instructions,apply_url,apply_email,source_url,status,last_verified_at,is_demo,fingerprint,posted_by,source,created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,'employer',?)`)
-      .bind(+b.org_id, j.title, j.category, j.province, j.district, j.employment_type, j.education, j.experience, j.languages, j.skills, j.salary, today(), j.deadline, j.description, j.responsibilities, j.qualifications, j.apply_instructions, j.apply_url, j.apply_email, j.apply_url, st, now, fp, me.id, now).run();
+    await env.DB.prepare(`INSERT INTO jobs (org_id,title,category,province,district,location_details,location_type,employment_type,openings,education,experience,languages,skills,salary,salary_currency,salary_period,work_hours,contract_duration,benefits,published_at,deadline,description,responsibilities,qualifications,apply_instructions,apply_url,apply_email,source_url,status,last_verified_at,is_demo,fingerprint,posted_by,source,created_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,'employer',?)`)
+      .bind(+b.org_id, j.title, j.category, j.province, j.district, j.location_details, j.location_type, j.employment_type, j.openings, j.education, j.experience, j.languages, j.skills, j.salary, j.salary_currency, j.salary_period, j.work_hours, j.contract_duration, j.benefits, j.published_at, j.deadline, j.description, j.responsibilities, j.qualifications, j.apply_instructions, j.apply_url, j.apply_email, j.apply_url, st, now, fp, me.id, now).run();
     return J({ ok: true, status: st }, 201);
   }
   if ((m = path.match(/^\/api\/employer\/jobs\/(\d+)$/)) && req.method === "PUT") {
@@ -88,8 +98,8 @@ export async function employer(env, req, path, me) {
     if (!job || !(await isMember(job.org_id))) return J({ error: "Not found" }, 404);
     const c = cleanJob(await body()); if (!c.ok) return bad(c.field, c.message);
     const j = c.ok, st = env.AUTO_PUBLISH_EMPLOYER_JOBS === "1" ? "open" : "pending_review";
-    await env.DB.prepare(`UPDATE jobs SET title=?,category=?,province=?,district=?,employment_type=?,education=?,experience=?,languages=?,skills=?,salary=?,deadline=?,description=?,responsibilities=?,qualifications=?,apply_instructions=?,apply_url=?,apply_email=?,source_url=?,status=? WHERE id=?`)
-      .bind(j.title, j.category, j.province, j.district, j.employment_type, j.education, j.experience, j.languages, j.skills, j.salary, j.deadline, j.description, j.responsibilities, j.qualifications, j.apply_instructions, j.apply_url, j.apply_email, j.apply_url, st, job.id).run();
+    await env.DB.prepare(`UPDATE jobs SET title=?,category=?,province=?,district=?,location_details=?,location_type=?,employment_type=?,openings=?,education=?,experience=?,languages=?,skills=?,salary=?,salary_currency=?,salary_period=?,work_hours=?,contract_duration=?,benefits=?,published_at=?,deadline=?,description=?,responsibilities=?,qualifications=?,apply_instructions=?,apply_url=?,apply_email=?,source_url=?,status=? WHERE id=?`)
+      .bind(j.title, j.category, j.province, j.district, j.location_details, j.location_type, j.employment_type, j.openings, j.education, j.experience, j.languages, j.skills, j.salary, j.salary_currency, j.salary_period, j.work_hours, j.contract_duration, j.benefits, j.published_at, j.deadline, j.description, j.responsibilities, j.qualifications, j.apply_instructions, j.apply_url, j.apply_email, j.apply_url, st, job.id).run();
     return J({ ok: true, status: st });
   }
   if ((m = path.match(/^\/api\/employer\/jobs\/(\d+)\/close$/)) && req.method === "POST") {
