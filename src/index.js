@@ -105,8 +105,7 @@ function parseDateValue(v, monthFirst = false) {
     if (year >= 1300 && year <= 1499) return jalaliToGregorian(year, b, a);
     if (year < 1900 || year > 2200) return null;
     let day, month;
-    if (monthFirst && a <= 12 && b <= 31) { month=a; day=b; }
-    else if (b <= 12 && a <= 31) { day=a; month=b; }
+    if (b <= 12 && a <= 31) { day=a; month=b; }
     else if (a <= 12 && b <= 31) { month=a; day=b; }
     else return null;
     return validDateParts(year,month,day) ? year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0") : null;
