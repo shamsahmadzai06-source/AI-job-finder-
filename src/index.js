@@ -394,15 +394,26 @@ async function scanOrg(env, org) {
       let apply=applicationEmail ? "mailto:"+applicationEmail : null;
       if (!apply) {
         for (const a of detailHtml.matchAll(/<a\b([^>]*?)href\s*=\s*["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi)) {
-          if (!/(apply|application|submit|online form)/i.test(cleanHtml(a[0]))) continue;
+          const anchorText=cleanHtml(a[0]).toLowerCase();
+          if (!/(apply|application|submit|online form)/i.test(anchorText)) continue;
           try {
             const candidate=new URL(a[2],detailUrl).href;
-            if (!sameOfficialHost(candidate,org.website||url.origin,org.careers_url)) continue;
+            if (/^mailto:/i.test(candidate)) {
+              if (!/^mailto:[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(candidate)) continue;
+            } else {
+              // Do not treat a generic payment/account portal as an application form
+              // when the employer explicitly instructs applicants to email a CV.
+              if (/email/i.test(anchorText) && /\b(email|send|cv|résumé|resume)\b/i.test(body)) continue;
+              if (!sameOfficialHost(candidate,org.website||url.origin,org.careers_url)) continue;
+            }
             apply=candidate; break;
           } catch {}
         }
       }
-      if (!apply) apply=item.apply||null;
+      if (!apply) {
+        const emailApplication=/\b(email|send)\b.{0,100}\b(cv|résumé|resume|application)\b|\b(cv|résumé|resume|application)\b.{0,100}\b(email|send)\b/i.test(body);
+        apply=emailApplication ? detailUrl : (item.apply||detailUrl||null);
+      }
       // Many employers publish the announcement date and closing date only on the
       // vacancy detail page linked by their Apply button, not on the careers listing.
       let applyBody="";
