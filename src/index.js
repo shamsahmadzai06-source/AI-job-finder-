@@ -377,13 +377,20 @@ async function scanOrg(env, org) {
       if (isExpired) expired++;
       const facts=extractJobFacts(description);
       const applicationEmail=findApplyEmail(description)||findApplyEmail(body);
-      let apply=applicationEmail ? "mailto:"+applicationEmail : (item.apply||null);
+      // Prefer a real application form/link found on the vacancy detail page.
+      // The listing-row URL is only a fallback when no explicit apply action exists.
+      let apply=applicationEmail ? "mailto:"+applicationEmail : null;
       if (!apply) {
         for (const a of detailHtml.matchAll(/<a\b([^>]*?)href\s*=\s*["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi)) {
           if (!/(apply|application|submit|online form)/i.test(cleanHtml(a[0]))) continue;
-          try { apply=new URL(a[2],detailUrl).href; break; } catch {}
+          try {
+            const candidate=new URL(a[2],detailUrl).href;
+            if (!sameOfficialHost(candidate,org.website||url.origin,org.careers_url)) continue;
+            apply=candidate; break;
+          } catch {}
         }
       }
+      if (!apply) apply=item.apply||null;
       // Many employers publish the announcement date and closing date only on the
       // vacancy detail page linked by their Apply button, not on the careers listing.
       let applyBody="";
