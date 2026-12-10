@@ -205,7 +205,12 @@ async function scanOrg(env, org) {
     if (!(await robotsAllows(url.origin, url.pathname))) return skipped("Blocked by robots.txt");
     const r = await fetch(url, { headers: { "user-agent": "AIJobFinderAF/1.0 (+official vacancy index)" }, signal: AbortSignal.timeout(12000) });
     if (!r.ok) return log("failed", 0, "HTTP " + r.status);
-    const html = (await r.text()).slice(0, 1500000), candidates = new Map();
+    const html = (await r.text()).slice(0, 1500000);
+    if (/account\s+(?:has\s+been\s+)?suspended|suspendedpage\.cgi|this\s+account\s+has\s+been\s+suspended/i.test(html)) {
+      await env.DB.prepare("UPDATE jobs SET status='source_unavailable',last_verified_at=? WHERE org_id=? AND status NOT IN ('filled','rejected')").bind(started,org.id).run();
+      return log("failed", 0, "Official vacancy source is suspended or unavailable");
+    }
+    const candidates = new Map();
     const add = item => {
       if (!item.title || !item.url || !sameOfficialHost(item.url, org.website || url.origin)) return;
       const title = cleanHtml(item.title).slice(0,240);
@@ -405,7 +410,7 @@ export default {
         // Kick off the first source scan automatically after a fresh deployment/database seed.
         // A guarded timestamp prevents every visitor from starting a duplicate scan.
         if (ctx?.waitUntil) {
-          const releaseKey = "scanner-release:2026-12-06-ministry-homepage-vacancy-cards-v14";
+          const releaseKey = "scanner-release:2026-12-10-strong-date-extraction-v15";
           const release = await env.DB.prepare("SELECT id FROM scan_logs WHERE message=? LIMIT 1").bind(releaseKey).first();
           if (!release) {
             const queuedAt = "queued:" + new Date().toISOString();
