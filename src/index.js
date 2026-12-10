@@ -404,7 +404,17 @@ async function scanOrg(env, org) {
       }));
     }
     await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND lower(title) LIKE '%job vacancies%'").bind(org.id).run();
-    await env.DB.prepare("DELETE FROM jobs WHERE org_id=? AND source='scan' AND id NOT IN (SELECT MIN(id) FROM jobs WHERE org_id=? AND source='scan' GROUP BY lower(title),COALESCE(published_at,''),COALESCE(deadline,''))").bind(org.id,org.id).run();
+    await env.DB.prepare(`DELETE FROM jobs WHERE id IN (
+       SELECT id FROM (
+         SELECT id, ROW_NUMBER() OVER (
+           PARTITION BY org_id, lower(trim(title)), COALESCE(published_at,''), COALESCE(deadline,''), COALESCE(province,'')
+           ORDER BY CASE WHEN source='employer' THEN 0 ELSE 1 END,
+             CASE WHEN source_url IS NULL OR lower(source_url) LIKE '%/jobs%' OR lower(source_url) LIKE '%/careers%' THEN 1 ELSE 0 END,
+             id
+         ) AS duplicate_rank
+         FROM jobs WHERE org_id=? AND is_demo=0
+       ) WHERE duplicate_rank>1
+     )`).bind(org.id).run();
     await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE id=?").bind(started,org.id).run();
     await log("success",found,`${found} official vacancy pages checked; ${reviewed} awaiting review; ${expired} expired`,added,updated,expired);
   } catch(e) {
