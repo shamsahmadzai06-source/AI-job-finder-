@@ -95,8 +95,8 @@ function validDateParts(year, month, day) {
 function parseDateValue(v, monthFirst = false) {
   if (!v) return null;
   const raw = normalizeDateDigits(v);
-  let m = raw.match(/^(20\d{2})-(\d{1,2})-(\d{1,2})$/);
-  if (m) return validDateParts(+m[1], +m[2], +m[3]) ? m[1]+"-"+String(+m[2]).padStart(2,"0")+"-"+String(+m[3]).padStart(2,"0") : null;
+  let m = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return +m[1] >= 1300 && +m[1] <= 1499 ? jalaliToGregorian(+m[1],+m[2],+m[3]) : (validDateParts(+m[1], +m[2], +m[3]) ? m[1]+"-"+String(+m[2]).padStart(2,"0")+"-"+String(+m[3]).padStart(2,"0") : null);
   m = raw.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/);
   if (m) {
     const a=+m[1], b=+m[2], year=+m[3];
