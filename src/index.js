@@ -316,9 +316,9 @@ async function scanOrg(env, org) {
           const du=new URL(item.url);
           if (!(await robotsAllows(du.origin,du.pathname))) { reviewed++; return; }
           const dr=await fetch(du,{headers:{"user-agent":"AIJobFinderAF/1.0"},signal:AbortSignal.timeout(6000)});
-          if (!dr.ok) { reviewed++; continue; }
+          if (!dr.ok) { reviewed++; return; }
           detailHtml=(await dr.text()).slice(0,1000000);
-        } catch { reviewed++; continue; }
+        } catch { reviewed++; return; }
       }
       if (item.rowOnly) {
         const activeHtmlEnd = detailHtml.search(/open\s+for\s+applications\b/i);
