@@ -216,7 +216,7 @@ async function scanOrg(env, org) {
       const title = cleanHtml(item.title).slice(0,240);
       const norm = v => cleanHtml(v).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       // Never index an employer/page heading as a vacancy title.
-      if (norm(title) === norm(org.name) || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) return;
+      if (norm(title) === norm(org.name) || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|job\s+vacancies?|available jobs|vacancies?\s*page)/i.test(title)) return;
       if (title.length < 5 || !/(vacan|job|position|officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|master trainer|finance|project|monitoring|field|وظیف|استخدام)/i.test(title)) return;
       const candidateKey = item.rowOnly ? item.url.split("#")[0] + "#" + norm(title) : item.url.split("#")[0];
       candidates.set(candidateKey, { ...item, title });
