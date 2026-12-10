@@ -61,43 +61,62 @@ function sameOfficialHost(candidate, official) {
     return a.protocol === "https:" && (host === root || host.endsWith("." + root));
   } catch { return false; }
 }
+function normalizeDateDigits(value) {
+  return String(value || "").replace(/[۰-۹٠-٩]/g, ch => {
+    const p = "۰۱۲۳۴۵۶۷۸۹".indexOf(ch);
+    return String(p >= 0 ? p : "٠١٢٣٤٥٦٧٨٩".indexOf(ch));
+  }).replace(/[‐‑‒–—]/g, "-").trim();
+}
+function validDateParts(year, month, day) {
+  if (!Number.isInteger(year) || year < 1900 || year > 2200 || month < 1 || month > 12 || day < 1) return false;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+}
 function parseDateValue(v, monthFirst = false) {
   if (!v) return null;
-  let m = String(v).match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (m) return m[1]+"-"+String(m[2]).padStart(2,"0")+"-"+String(m[3]).padStart(2,"0");
-  let day, month, year;
-  m=String(v).match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/);
-  if(m){
-    const first=+m[1],second=+m[2];year=m[3];
-    if(monthFirst && first>=1 && first<=12 && second>=1 && second<=31){month=first;day=second;}
-    else if(second>=1 && second<=12 && first>=1 && first<=31){day=first;month=second;}
+  const raw = normalizeDateDigits(v);
+  let m = raw.match(/^(20\d{2})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return validDateParts(+m[1], +m[2], +m[3]) ? m[1]+"-"+String(+m[2]).padStart(2,"0")+"-"+String(+m[3]).padStart(2,"0") : null;
+  m = raw.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/);
+  if (m) {
+    const a=+m[1], b=+m[2], year=+m[3];
+    // Afghan official notices often use Solar Hijri years (13xx/14xx).
+    // Do not misinterpret those as Gregorian dates.
+    if (year < 1900 || year > 2200) return null;
+    let day, month;
+    if (monthFirst && a <= 12 && b <= 31) { month=a; day=b; }
+    else if (b <= 12 && a <= 31) { day=a; month=b; }
+    else if (a <= 12 && b <= 31) { month=a; day=b; }
     else return null;
-    return year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
+    return validDateParts(year,month,day) ? year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0") : null;
   }
-  let monthName;
-  m=String(v).match(/^(\d{1,2})\s+([A-Za-z]{3,9}),?\s+(\d{4})$/);
-  if(m){day=+m[1];monthName=m[2];year=m[3];}
-  else {m=String(v).match(/^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})$/);if(m){monthName=m[1];day=+m[2];year=m[3];}}
+  let day, monthName, year;
+  m=raw.match(/^(\d{1,2})\s+([A-Za-z]{3,9}),?\s+(20\d{2})$/);
+  if(m){day=+m[1];monthName=m[2];year=+m[3];}
+  else {m=raw.match(/^([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(20\d{2})$/);if(m){monthName=m[1];day=+m[2];year=+m[3];}}
   if(monthName){
     const months={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
-    month=months[monthName.slice(0,3).toLowerCase()];
-    if(month&&day>=1&&day<=31)return year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
+    const month=months[monthName.slice(0,3).toLowerCase()];
+    if(month&&validDateParts(year,month,day))return year+"-"+String(month).padStart(2,"0")+"-"+String(day).padStart(2,"0");
   }
   return null;
 }
-function findDeadline(text) {
-  const s=cleanHtml(text);
-  const re=/\b(?:application\s+deadline|deadline|closing\s+date|apply\s+before|applications\s+close|last\s+date|expires?|expiry\s+date|closes|last\s+date\s+to\s+apply)\b[^.\n]{0,100}?(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i;
-  const m=s.match(re);
-  if(!m)return null;
-  const label=m[0].slice(0,m[0].indexOf(m[1])).toLowerCase();
-  return parseDateValue(m[1],/expires?|expiry|mm\/dd|month\/day/.test(label));
+function findLabeledDate(text, kind) {
+  const s=normalizeDateDigits(cleanHtml(text));
+  const labels = kind === "deadline"
+    ? /(?:application\s+deadline|deadline|closing\s+date|apply\s+before|applications?\s+close|last\s+date(?:\s+to\s+apply)?|expires?|expiry\s+date|valid\s+(?:through|until)|مهلت\s+(?:نهایی|درخواست|ارسال)|آخرین\s+مهلت|تاریخ\s+(?:ختم|پایان)|تاریخ\s+آخرین\s+درخواست|تاریخ\s+انقضا|د\s+غوښتنلیک\s+وروستۍ\s+نېټه|د\s+پای\s+نېټه)/i
+    : /(?:announcement\s+date|announce\s+date|date\s+announced|opening\s+date|date\s+of\s+announcement|date\s+of\s+advertisement|advertisement\s+date|date\s+of\s+posting|posting\s+date|posted\s+date|date\s+posted|posted\s+on|published\s+on|publication\s+date|issue\s+date|advertised\s+on|تاریخ\s+(?:نشر|اعلان|انتشار)|تاریخ\s+صدور|د\s+(?:اعلان|نشر)\s+نېټه)/i;
+  const date = /(20\d{2}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+20\d{2}|[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2})/;
+  const re = new RegExp(labels.source + "[^\\n]{0,180}?" + date.source, "gi");
+  for (const m of s.matchAll(re)) {
+    const raw=m[0].match(date)?.[0];
+    const parsed=parseDateValue(raw,kind==="deadline" && /expires?|expiry|valid through|تاریخ انقضا/i.test(m[0]));
+    if(parsed)return parsed;
+  }
+  return null;
 }
-function findPublished(text) {
-  const s=cleanHtml(text);
-  const re=/\b(?:announcement\s+date|announce\s+date|date\s+announced|opening\s+date|date\s+of\s+announcement|date\s+of\s+advertisement|advertisement\s+date|date\s+of\s+posting|posting\s+date|posted\s+date|date\s+posted|posted\s+on|published\s+on|publication\s+date|issue\s+date|advertised\s+on)\b[^.\n]{0,100}?(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -]\d{4}|\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2},?\s+\d{4})/i;
-  const m=s.match(re); return m?parseDateValue(m[1],false):null;
-}
+function findDeadline(text) { return findLabeledDate(text,"deadline"); }
+function findPublished(text) { return findLabeledDate(text,"published"); }
 function extractHtmlDate(html, kind) {
   const source = String(html || "");
   const labels = kind === "deadline"
