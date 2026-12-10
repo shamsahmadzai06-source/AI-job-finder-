@@ -342,7 +342,7 @@ async function scanOrg(env, org) {
       let deadline=item.deadline||findDeadline(scopedDescription)||findDeadline(scopedText)||extractHtmlDate(dateSource,"deadline")||null;
       const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       const normOrg = cleanHtml(org.name).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
-      if (normTitle === normOrg || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) continue;
+      if (normTitle === normOrg || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) return;
       const fp=String(org.id)+"|"+title+"|"+detailUrl.toLowerCase();
       const isExpired = !!(deadline && deadline < today());
       if (isExpired) expired++;
