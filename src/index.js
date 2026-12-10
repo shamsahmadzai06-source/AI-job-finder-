@@ -428,6 +428,9 @@ async function scanOrg(env, org) {
       }));
     }
     await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND lower(title) LIKE '%job vacancies%'").bind(org.id).run();
+    // Retire stale records where the employer name itself was indexed as a vacancy.
+    await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND source='scan' AND lower(trim(title))=lower(trim(replace(?, ?, ?)))")
+      .bind(org.id,org.name," of Afghanistan","").run();
     await env.DB.prepare(`DELETE FROM jobs WHERE id IN (
        SELECT id FROM (
          SELECT id, ROW_NUMBER() OVER (
