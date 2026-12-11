@@ -147,8 +147,8 @@ function extractHtmlDate(html, kind) {
   const source = String(html || "");
   const labels = kind === "deadline"
     ? /(?:application\s+deadline|closing\s+date|last\s+date\s+to\s+apply|apply\s+before|applications?\s+close|valid\s+through|valid\s+until|expiry\s+date|expires?|مهلت\s+(?:نهایی|درخواست)|آخرین\s+مهلت|تاریخ\s+(?:ختم|پایان|انقضا)|د\s+غوښتنلیک\s+وروستۍ\s+نېټه|د\s+پای\s+نېټه)/i
-    : /(?:date\s+posted|posted\s+on|posting\s+date|published\s+on|publication\s+date|date\s+of\s+announcement|announcement\s+date|advertisement\s+date|date\s+of\s+advertisement|advertised\s+on|date\s+issued|تاریخ\s+(?:نشر|اعلان|انتشار|صدور)|د\s+(?:اعلان|نشر)\s+نېټه)/i;
-  const datePattern = /((?:20|13|14)\d{2}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -](?:20|13|14)\d{2}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}\s+[\u0600-\u06FF]+\s+(?:13|14)\d{2})/;
+    : /(?:date\s+posted|posted\s+on|posting\s+date|published\s+on|publication\s+date|date\s+of\s+announcement|announcement\s+date|publish\s+date|advertisement\s+date|date\s+of\s+advertisement|advertised\s+on|date\s+issued|تاریخ\s+(?:نشر|اعلان|انتشار|صدور)|د\s+(?:اعلان|نشر)\s+نېټه)/i;
+  const datePattern = /((?:20|13|14)\d{2}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -](?:20|13|14)\d{2}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+\d{4}|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}|\d{1,2}\s+[\u0600-\u06FF]+\s+(?:13|14)\d{2})/;
   const metaNames = kind === "deadline"
     ? /(?:validthrough|valid_through|closingdate|closing_date|applicationdeadline|application_deadline|expires)/
     : /(?:datepublished|date_published|dateposted|date_posted|article:published_time|published_time)/;
