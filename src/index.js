@@ -189,7 +189,15 @@ function extractJobFacts(text) {
   return facts;
 }
 function findApplyEmail(text) {
-  const s=cleanHtml(text);
+  const raw=String(text||"");
+  // Cloudflare obfuscates some official application addresses in data-cfemail.
+  for (const m of raw.matchAll(/data-cfemail=["']([0-9a-f]{4,})["']/gi)) {
+    const hex=m[1], key=parseInt(hex.slice(0,2),16);
+    let decoded="";
+    for(let i=2;i<hex.length;i+=2) decoded+=String.fromCharCode(parseInt(hex.slice(i,i+2),16)^key);
+    if(/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(decoded)) return decoded;
+  }
+  const s=cleanHtml(raw);
   const section=s.match(/(?:procedure\s+for\s+submission\s+of\s+applications|how\s+to\s+apply|application\s+procedure|submit\s+your\s+application)([\s\S]{0,1800})/i);
   const scope=section?section[1]:s;
   const matches=scope.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/ig)||[];
@@ -224,6 +232,9 @@ async function scanOrg(env, org) {
       if (norm(title) === norm(org.name) || norm(title) === shortOrgName ||
           (/^(?:ministry|department|directorate|organization|organisation|about|home|opportunities)\b/i.test(title) && !/(officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|advisor|analyst|associate|administrator|technician|secretary|clerk|nurse|midwife|doctor|pharmacist|finance|procurement|logistics|data|monitoring|evaluation|supervisor|chief|member|expert|executive|وظیف|بست|کارمند|مدیر|استاد|انجنیر|معلم|آمر|متخصص|مشاور|حسابدار|پرستار)/i.test(title)) ||
           /^(?:all\s+)?(?:jobs?|vacancies?|careers?|open\s+positions)$/i.test(title) ||
+          /^(?:vacancy|vacancies|job|jobs)\s*(?:\|\s*afgov)?$/i.test(title) ||
+          /^the\s+un\s+resident\s+coordinator'?s\s+office\b/i.test(title) ||
+          /(?:\b(?:exam(?:ination)?\s+results?|test\s+results?|shortlisted\s+candidates|interview\s+schedule)\b|ازموینې|ازموینو|امتحان|نتایج|نتیجه)/i.test(title) ||
           /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|job\s+vacancies?|available jobs|vacancies?\s*page|link\s+for\s+vacancies|current\s+openings)/i.test(title)) return;
       if (title.length < 5 || !/(vacan|job|position|officer|manager|assistant|coordinator|director|specialist|engineer|teacher|driver|accountant|consultant|intern|trainer|mobilizer|advisor|analyst|associate|administrator|technician|secretary|clerk|nurse|midwife|doctor|pharmacist|psychologist|social worker|legal|procurement|logistics|human resources|\bhr\b|finance|accounting|data|information|communication|monitoring|evaluation|safeguarding|protection|outreach|community|agriculture|veterinary|laboratory|quality|supervisor|superintendent|head|chief|member|expert|executive|cfo|cto|ceo|board|professional|cleaner|cook|guard|security|warehouse|cashier|sales|marketing|support|representative|operator|translator|interpreter|researcher|lecturer|professor|وظیف|استخدام|بست|علمي غړي|ښوونک|آموزگار|مدیر|کارمند|متخصص|مشاور|انجنیر|قابل|داکتر|معلم|استاد|آمر|مسئول|همکار|مامور|کارشناس|حسابدار|پرستار)/i.test(title)) return;
       const candidateKey = item.rowOnly ? item.url.split("#")[0] + "#" + norm(title) : item.url.split("#")[0];
@@ -287,13 +298,21 @@ async function scanOrg(env, org) {
       if (!/(open for applications|apply to|submit application|deadline|closing date|apply now|خالي\s+بست|بستونه|بست\s+اعلان|غوښتنلیک|درخواست|مهلت|وروستۍ\s+نېټه)/i.test(sectionText)) continue;
       const code = section.match(/\b(VA-[A-Z0-9-]+)\b/i)?.[1] || "heading-" + headings[hi].index;
       let detailUrl = url.href.split("#")[0];
-      const detailAnchor = section.match(/<a\b[^>]*href\s*=\s*["']([^"']+)["']/i);
-      if (detailAnchor) {
-        try {
-          const target = new URL(detailAnchor[1], url).href;
-          if (sameOfficialHost(target, org.website || url.origin, org.careers_url)) detailUrl = target;
-        } catch {}
+      const titleTokens=norm(title).split(/\s+/).filter(t=>t.length>2);
+      const sectionAnchors=[...section.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/gi)];
+      let bestAnchor=null,bestScore=0;
+      for(const a of sectionAnchors){
+        try{
+          const target=new URL(a[1],url);
+          if(!sameOfficialHost(target.href,org.website||url.origin,org.careers_url)) continue;
+          const pathTokens=target.pathname.toLowerCase().split(/[^a-z0-9]+/).filter(t=>t.length>2);
+          const score=titleTokens.filter(t=>pathTokens.includes(t)).length;
+          if(score>bestScore){bestScore=score;bestAnchor=target.href;}
+        }catch{}
       }
+      // Match a vacancy heading to the detail URL whose path actually reflects
+      // that title; never attach the next card's first link by document order.
+      if(bestAnchor && bestScore>=1) detailUrl=bestAnchor;
       add({ title, url: detailUrl, detailUrl, description: sectionText, sectionHtml: section.slice(0, 7000), deadline: findDeadline(sectionText), structured: false, rowOnly: true, inline: true, vacancyCode: code });
     }
     // Parse table vacancy boards with their column headers so Posted / Expired On
@@ -388,7 +407,7 @@ async function scanOrg(env, org) {
       const isExpired = !!(deadline && deadline < today());
       if (isExpired) expired++;
       const facts=extractJobFacts(description);
-      const applicationEmail=findApplyEmail(description)||findApplyEmail(body);
+      const applicationEmail=findApplyEmail(description)||findApplyEmail(detailHtml)||findApplyEmail(body);
       // Prefer a real application form/link found on the vacancy detail page.
       // The listing-row URL is only a fallback when no explicit apply action exists.
       let apply=applicationEmail ? "mailto:"+applicationEmail : null;
@@ -467,6 +486,20 @@ async function scanOrg(env, org) {
          FROM jobs WHERE org_id=? AND is_demo=0
        ) WHERE duplicate_rank>1
      )`).bind(org.id).run();
+    // Remove scan records whose specific detail URL clearly belongs to a different vacancy title.
+    const detailRecords=(await env.DB.prepare("SELECT id,title,source_url FROM jobs WHERE org_id=? AND source='scan' AND source_url IS NOT NULL").bind(org.id).all()).results;
+    for(const record of detailRecords){
+      try{
+        const pathParts=new URL(record.source_url).pathname.split("/").filter(Boolean);
+        const slug=pathParts[pathParts.length-1]||"";
+        if(!slug || slug==="careers" || slug==="vacancies" || slug==="jobs") continue;
+        const slugTokens=slug.toLowerCase().split(/[^a-z0-9]+/).filter(t=>t.length>2);
+        const titleTokens=cleanHtml(record.title).toLowerCase().split(/[^a-z0-9]+/).filter(t=>t.length>2);
+        if(slugTokens.length>=2 && !slugTokens.some(t=>titleTokens.includes(t))){
+          await env.DB.prepare("DELETE FROM jobs WHERE id=? AND source='scan'").bind(record.id).run();
+        }
+      }catch{}
+    }
     await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE id=?").bind(started,org.id).run();
     await log("success",found,`${found} official vacancy pages checked; ${reviewed} awaiting review; ${expired} expired`,added,updated,expired);
   } catch(e) {
