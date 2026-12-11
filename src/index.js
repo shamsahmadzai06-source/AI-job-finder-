@@ -190,13 +190,14 @@ function extractJobFacts(text) {
 }
 function findApplyEmail(text) {
   const raw=String(text||"");
-  // Cloudflare obfuscates some official application addresses in data-cfemail.
-  for (const m of raw.matchAll(/data-cfemail=["']([0-9a-f]{4,})["']/gi)) {
-    const hex=m[1], key=parseInt(hex.slice(0,2),16);
-    let decoded="";
+  const decodeCfEmail=hex=>{
+    if(!/^[0-9a-f]{4,}$/i.test(hex)||hex.length%2) return null;
+    const key=parseInt(hex.slice(0,2),16); let decoded="";
     for(let i=2;i<hex.length;i+=2) decoded+=String.fromCharCode(parseInt(hex.slice(i,i+2),16)^key);
-    if(/^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(decoded)) return decoded;
-  }
+    return /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(decoded)?decoded:null;
+  };
+  for(const m of raw.matchAll(/data-cfemail=["']([0-9a-f]{4,})["']/gi)){const email=decodeCfEmail(m[1]);if(email)return email;}
+  for(const m of raw.matchAll(/email-protection#([0-9a-f]{4,})/gi)){const email=decodeCfEmail(m[1]);if(email)return email;}
   const s=cleanHtml(raw);
   const section=s.match(/(?:procedure\s+for\s+submission\s+of\s+applications|how\s+to\s+apply|application\s+procedure|submit\s+your\s+application)([\s\S]{0,1800})/i);
   const scope=section?section[1]:s;
@@ -299,7 +300,7 @@ async function scanOrg(env, org) {
       const code = section.match(/\b(VA-[A-Z0-9-]+)\b/i)?.[1] || "heading-" + headings[hi].index;
       let detailUrl = url.href.split("#")[0];
       const titleTokens=norm(title).split(/\s+/).filter(t=>t.length>2);
-      const sectionAnchors=[...section.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/gi)];
+      const sectionAnchors=[...html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/gi)];
       let bestAnchor=null,bestScore=0;
       for(const a of sectionAnchors){
         try{
@@ -310,9 +311,9 @@ async function scanOrg(env, org) {
           if(score>bestScore){bestScore=score;bestAnchor=target.href;}
         }catch{}
       }
-      // Match a vacancy heading to the detail URL whose path actually reflects
-      // that title; never attach the next card's first link by document order.
-      if(bestAnchor && bestScore>=1) detailUrl=bestAnchor;
+      // Require at least two matching title words to avoid attaching a neighboring
+      // vacancy detail page merely because it shares a generic word such as "officer".
+      if(bestAnchor && bestScore>=2) detailUrl=bestAnchor;
       add({ title, url: detailUrl, detailUrl, description: sectionText, sectionHtml: section.slice(0, 7000), deadline: findDeadline(sectionText), structured: false, rowOnly: true, inline: true, vacancyCode: code });
     }
     // Parse table vacancy boards with their column headers so Posted / Expired On
@@ -455,7 +456,7 @@ async function scanOrg(env, org) {
         .bind(fp,org.id,title,detailUrl).first();
       ex?updated++:added++;
       if (ex) {
-        await env.DB.prepare("UPDATE jobs SET title=?,category=COALESCE(?,category),province=COALESCE(?,province),employment_type=COALESCE(?,employment_type),education=COALESCE(?,education),experience=COALESCE(?,experience),languages=COALESCE(?,languages),skills=COALESCE(?,skills),salary=COALESCE(?,salary),published_at=COALESCE(?,published_at),deadline=?,description=?,apply_url=COALESCE(?,apply_url),source_url=?,status=?,last_verified_at=?,fingerprint=? WHERE id=?")
+        await env.DB.prepare("UPDATE jobs SET title=?,category=COALESCE(?,category),province=COALESCE(?,province),employment_type=COALESCE(?,employment_type),education=COALESCE(?,education),experience=COALESCE(?,experience),languages=COALESCE(?,languages),skills=COALESCE(?,skills),salary=COALESCE(?,salary),published_at=COALESCE(?,published_at),deadline=?,description=?,apply_url=?,source_url=?,status=?,last_verified_at=?,fingerprint=? WHERE id=?")
           .bind(title,facts.category,facts.province,facts.employment_type,facts.education,facts.experience,facts.languages,facts.skills,facts.salary,published,deadline,description,apply,detailUrl,status,started,fp,ex.id).run();
       } else {
         await env.DB.prepare(`INSERT INTO jobs (org_id,title,category,province,employment_type,education,experience,languages,skills,salary,published_at,deadline,description,apply_url,source_url,status,last_verified_at,is_demo,fingerprint)
@@ -469,6 +470,7 @@ async function scanOrg(env, org) {
       }));
     }
     await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND lower(title) LIKE '%job vacancies%'").bind(org.id).run();
+    await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND (lower(trim(title)) IN ('vacancy','vacancies','job','jobs','vacancy | afgov') OR lower(title) LIKE '%exam%result%' OR lower(title) LIKE '%test result%' OR lower(title) LIKE '%shortlisted candidate%' OR lower(title) LIKE '%interview schedule%' OR title LIKE '%ازموینې%' OR title LIKE '%ازموینو%' OR title LIKE '%امتحان%' OR title LIKE '%نتایج%')").bind(org.id).run();
     // Retire stale records where the employer name itself was indexed as a vacancy.
     await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND source='scan' AND lower(trim(title))=lower(trim(replace(?, ?, ?)))")
       .bind(org.id,org.name," of Afghanistan","").run();
