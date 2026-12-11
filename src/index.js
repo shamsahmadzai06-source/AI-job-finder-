@@ -99,7 +99,7 @@ function validDateParts(year, month, day) {
 function parseDateValue(v, monthFirst = false) {
   if (!v) return null;
   const raw = normalizeDateDigits(v).replace(/\b(\d{1,2})(st|nd|rd|th)\b/gi,"$1").replace(/,\s*/g," ");
-  let m = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  let m = raw.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
   if (m) return +m[1] >= 1300 && +m[1] <= 1499 ? jalaliToGregorian(+m[1],+m[2],+m[3]) : (validDateParts(+m[1], +m[2], +m[3]) ? m[1]+"-"+String(+m[2]).padStart(2,"0")+"-"+String(+m[3]).padStart(2,"0") : null);
   m = raw.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/);
   if (m) {
@@ -131,8 +131,8 @@ function findLabeledDate(text, kind) {
   const s=normalizeDateDigits(cleanHtml(text));
   const labels = kind === "deadline"
     ? /(?:application\s+deadline|deadline|closing\s+date|expired\s+on|apply\s+before|applications?\s+close|last\s+date(?:\s+to\s+apply)?|expires?|expiry\s+date|valid\s+(?:through|until)|مهلت\s+(?:نهایی|درخواست|ارسال)|آخرین\s+مهلت|تاریخ\s+(?:ختم|پایان)|تاریخ\s+آخرین\s+درخواست|تاریخ\s+انقضا|د\s+غوښتنلیک\s+وروستۍ\s+نېټه|د\s+پای\s+نېټه)/i
-    : /(?:announcement\s+date|announce\s+date|date\s+announced|opening\s+date|date\s+of\s+announcement|date\s+of\s+advertisement|advertisement\s+date|date\s+of\s+posting|posting\s+date|posted\s+date|date\s+posted|posted\s+on|posted|published\s+on|publication\s+date|issue\s+date|advertised\s+on|تاریخ\s+(?:نشر|اعلان|انتشار)|تاریخ\s+صدور|د\s+(?:اعلان|نشر)\s+نېټه)/i;
-  const date = /((?:20|13|14)\d{2}-\d{1,2}-\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -](?:20|13|14)\d{2}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+(?:20|13|14)\d{2}|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+(?:20|13|14)\d{2}|\d{1,2}\s+[\u0600-\u06FF]+\s+(?:13|14)\d{2})/
+    : /(?:announcement\s+date|announce\s+date|date\s+announced|opening\s+date|date\s+of\s+announcement|date\s+of\s+advertisement|advertisement\s+date|date\s+of\s+posting|posting\s+date|publish\s+date|posted\s+date|date\s+posted|posted\s+on|posted|published\s+on|publication\s+date|issue\s+date|advertised\s+on|تاریخ\s+(?:نشر|اعلان|انتشار)|تاریخ\s+صدور|د\s+(?:اعلان|نشر)\s+نېټه)/i;
+  const date = /((?:20|13|14)\d{2}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[/. -]\d{1,2}[/. -](?:20|13|14)\d{2}|\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9},?\s+(?:20|13|14)\d{2}|[A-Za-z]{3,9}\s+\d{1,2}(?:st|nd|rd|th)?,?\s+(?:20|13|14)\d{2}|\d{1,2}\s+[\u0600-\u06FF]+\s+(?:13|14)\d{2})/
   const re = new RegExp(labels.source + "[^\\n]{0,180}?" + date.source, "gi");
   for (const m of s.matchAll(re)) {
     const raw=m[0].match(date)?.[0];
@@ -470,7 +470,7 @@ async function scanOrg(env, org) {
       }));
     }
     await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND lower(title) LIKE '%job vacancies%'").bind(org.id).run();
-    await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND (lower(trim(title)) IN ('vacancy','vacancies','job','jobs','vacancy | afgov') OR lower(title) LIKE '%exam%result%' OR lower(title) LIKE '%test result%' OR lower(title) LIKE '%shortlisted candidate%' OR lower(title) LIKE '%interview schedule%' OR title LIKE '%ازموینې%' OR title LIKE '%ازموینو%' OR title LIKE '%امتحان%' OR title LIKE '%نتایج%')").bind(org.id).run();
+    await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND (lower(trim(title)) IN ('vacancy','vacancies','job','jobs','vacancy | afgov') OR lower(title) LIKE '%exam%result%' OR lower(title) LIKE '%test result%' OR lower(title) LIKE '%shortlisted candidate%' OR lower(title) LIKE '%interview schedule%' OR lower(title) LIKE '%resident coordinator%office%' OR title LIKE '%ازموینې%' OR title LIKE '%ازموینو%' OR title LIKE '%امتحان%' OR title LIKE '%نتایج%')").bind(org.id).run();
     // Retire stale records where the employer name itself was indexed as a vacancy.
     await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND source='scan' AND lower(trim(title))=lower(trim(replace(?, ?, ?)))")
       .bind(org.id,org.name," of Afghanistan","").run();
