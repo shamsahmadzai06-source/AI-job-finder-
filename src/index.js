@@ -190,6 +190,8 @@ function extractJobFacts(text) {
 }
 function findApplyEmail(text) {
   const raw=String(text||"");
+  const mailto=raw.match(/href\s*=\s*["']mailto:([^"'?\s>]+)/i)?.[1];
+  if(mailto && /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i.test(mailto)) return mailto;
   const decodeCfEmail=hex=>{
     if(!/^[0-9a-f]{4,}$/i.test(hex)||hex.length%2) return null;
     const key=parseInt(hex.slice(0,2),16); let decoded="";
@@ -409,10 +411,12 @@ async function scanOrg(env, org) {
       if (isExpired) expired++;
       const facts=extractJobFacts(description);
       const applicationEmail=findApplyEmail(description)||findApplyEmail(detailHtml)||findApplyEmail(body);
-      // Prefer a real application form/link found on the vacancy detail page.
-      // The listing-row URL is only a fallback when no explicit apply action exists.
+      const emailApplication=/\b(email|send)\b.{0,100}\b(cv|résumé|resume|application)\b|\b(cv|résumé|resume|application)\b.{0,100}\b(email|send)\b/i.test(scopedDescription+" "+description+" "+body);
+      // When the employer explicitly instructs applicants to email a CV, never
+      // route the primary Apply action to a generic account/payment portal.
       let apply=applicationEmail ? "mailto:"+applicationEmail : null;
-      if (!apply) {
+      // Only inspect online Apply buttons when the employer has not specified email submission.
+      if (!apply && !emailApplication) {
         for (const a of detailHtml.matchAll(/<a\b([^>]*?)href\s*=\s*["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi)) {
           const anchorText=cleanHtml(a[0]).toLowerCase();
           if (!/(apply|application|submit|online form)/i.test(anchorText)) continue;
@@ -421,19 +425,13 @@ async function scanOrg(env, org) {
             if (/^mailto:/i.test(candidate)) {
               if (!/^mailto:[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(candidate)) continue;
             } else {
-              // Do not treat a generic payment/account portal as an application form
-              // when the employer explicitly instructs applicants to email a CV.
-              if (/email/i.test(anchorText) && /\b(email|send|cv|résumé|resume)\b/i.test(body)) continue;
               if (!sameOfficialHost(candidate,org.website||url.origin,org.careers_url)) continue;
             }
             apply=candidate; break;
           } catch {}
         }
       }
-      if (!apply) {
-        const emailApplication=/\b(email|send)\b.{0,100}\b(cv|résumé|resume|application)\b|\b(cv|résumé|resume|application)\b.{0,100}\b(email|send)\b/i.test(body);
-        apply=emailApplication ? detailUrl : (item.apply||detailUrl||null);
-      }
+      if (!apply) apply=emailApplication ? detailUrl : (item.apply||detailUrl||null);
       // Many employers publish the announcement date and closing date only on the
       // vacancy detail page linked by their Apply button, not on the careers listing.
       let applyBody="";
