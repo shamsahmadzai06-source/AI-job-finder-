@@ -17,7 +17,7 @@ function computeStatus(j) {
 
 async function listJobs(env, p) {
   const w = [], b = [];
-  const q = p.get("q"); if (q) { w.push("(j.title LIKE ? OR o.name LIKE ?)"); b.push(`%${q}%`, `%${q}%`); }
+  const q = p.get("q"); if (q) { w.push("(j.title LIKE ? OR o.name LIKE ? OR COALESCE(j.description,'') LIKE ? OR COALESCE(j.skills,'') LIKE ? OR COALESCE(j.category,'') LIKE ?)"); b.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`); }
   for (const [k, col] of [["province", "j.province"], ["category", "j.category"], ["type", "j.employment_type"], ["org", "j.org_id"]])
     if (p.get(k)) { w.push(`${col} = ?`); b.push(p.get(k)); }
   if (p.get("include_expired") !== "1") { w.push("(j.deadline IS NULL OR j.deadline >= ?)"); b.push(today()); w.push("j.status NOT IN ('expired','filled','rejected','source_unavailable')"); }
