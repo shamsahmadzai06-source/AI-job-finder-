@@ -133,9 +133,5 @@ export async function adminClaims(env, req, path) {
     await env.DB.prepare("UPDATE employer_claims SET status=?, admin_note=?, reviewed_at=? WHERE id=?").bind(b.decision === "approve" ? "approved" : "rejected", String(b.note || "").slice(0, 500) || null, now, c.id).run();
     return J({ ok: true });
   }
-  if (path === "/api/admin/jobs" && req.method === "GET") {
-    const st = new URL(req.url).searchParams.get("status") || "pending_review";
-    return J((await env.DB.prepare("SELECT j.*, o.name org_name FROM jobs j JOIN organizations o ON o.id=j.org_id WHERE j.status=? ORDER BY j.id LIMIT 100").bind(st).all()).results);
-  }
   return null;
 }
