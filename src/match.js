@@ -7,11 +7,19 @@ const lang = s => ALIAS[s] || s;
 
 export function expYears(exp = []) {
   const now = Date.now();
+  const monthStart = value => {
+    const m = String(value || "").match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+    return m ? Date.UTC(+m[1], +m[2] - 1, 1) : new Date(value).getTime();
+  };
+  const monthEnd = value => {
+    const m = String(value || "").match(/^(\d{4})-(0[1-9]|1[0-2])$/);
+    return m ? Date.UTC(+m[1], +m[2], 1) - 1 : new Date(value).getTime();
+  };
   const spans = [];
   for (const e of Array.isArray(exp) ? exp : []) {
     if (!e || typeof e !== "object") continue;
-    const start = new Date(e.start).getTime();
-    const end = e.current || !e.end ? now : new Date(e.end).getTime();
+    const start = monthStart(e.start);
+    const end = e.current || !e.end ? now : monthEnd(e.end);
     if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) continue;
     spans.push([start, Math.min(end, now)]);
   }
