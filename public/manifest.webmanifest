@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "AI Job Finder Afghanistan",
+  "short_name": "AI Job Finder",
+  "description": "Find official job opportunities across Afghanistan.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f4f7f8",
+  "theme_color": "#07523f",
+  "lang": "ps",
+  "dir": "rtl",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {"src": "/icon-192.svg", "sizes": "192x192", "type": "image/svg+xml", "purpose": "any"},
+    {"src": "/icon-512.svg", "sizes": "512x512", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}
