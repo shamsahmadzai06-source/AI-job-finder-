@@ -427,9 +427,11 @@ async function scanOrg(env, org) {
       const emailApplication=/\b(email|send)\b.{0,100}\b(cv|résumé|resume|application)\b|\b(cv|résumé|resume|application)\b.{0,100}\b(email|send)\b/i.test(scopedDescription+" "+description+" "+body);
       // When the employer explicitly instructs applicants to email a CV, never
       // route the primary Apply action to a generic account/payment portal.
-      let apply=applicationEmail ? "mailto:"+applicationEmail : null;
-      // Only inspect online Apply buttons when the employer has not specified email submission.
-      if (!apply && !emailApplication) {
+      // A generic contact email (for example info@...) must not override an
+      // explicit Apply button. Use email only when the notice explicitly tells
+      // applicants to email a CV/application.
+      let apply=emailApplication && applicationEmail ? "mailto:"+applicationEmail : null;
+      if (!apply) {
         for (const a of detailHtml.matchAll(/<a\b([^>]*?)href\s*=\s*["']([^"']+)["']([^>]*)>([\s\S]*?)<\/a>/gi)) {
           const anchorText=cleanHtml(a[0]).toLowerCase();
           if (!/(apply|application|submit|online form)/i.test(anchorText)) continue;
@@ -444,7 +446,7 @@ async function scanOrg(env, org) {
           } catch {}
         }
       }
-      if (!apply) apply=emailApplication ? detailUrl : (item.apply||detailUrl||null);
+      if (!apply) apply=emailApplication ? (applicationEmail ? "mailto:"+applicationEmail : detailUrl) : (item.apply||detailUrl||null);
       // Many employers publish the announcement date and closing date only on the
       // vacancy detail page linked by their Apply button, not on the careers listing.
       let applyBody="";
