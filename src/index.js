@@ -464,6 +464,10 @@ async function scanOrg(env, org) {
       const facts=extractJobFacts(description);
       const applicationEmail=findApplyEmail(description)||findApplyEmail(detailHtml)||findApplyEmail(body);
       const emailApplication=/\b(email|send)\b.{0,100}\b(cv|résumé|resume|application)\b|\b(cv|résumé|resume|application)\b.{0,100}\b(email|send)\b/i.test(scopedDescription+" "+description+" "+body);
+      if(emailApplication && applicationEmail){
+        facts.apply_email=applicationEmail;
+        facts.apply_instructions=facts.apply_instructions || ("Email your CV or application to "+applicationEmail+". Follow the official vacancy notice for the subject line and required documents.");
+      }
       // When the employer explicitly instructs applicants to email a CV, never
       // route the primary Apply action to a generic account/payment portal.
       // A generic contact email (for example info@...) must not override an
@@ -508,14 +512,18 @@ async function scanOrg(env, org) {
         .bind(fp,org.id,title,detailUrl).first();
       ex?updated++:added++;
       if (ex) {
-        await env.DB.prepare("UPDATE jobs SET title=?,category=COALESCE(?,category),province=COALESCE(?,province),employment_type=COALESCE(?,employment_type),education=COALESCE(?,education),experience=COALESCE(?,experience),languages=COALESCE(?,languages),skills=COALESCE(?,skills),salary=COALESCE(?,salary),published_at=COALESCE(?,published_at),deadline=?,description=?,apply_url=?,source_url=?,status=?,last_verified_at=?,fingerprint=? WHERE id=?")
-          .bind(title,facts.category,facts.province,facts.employment_type,facts.education,facts.experience,facts.languages,facts.skills,facts.salary,published,deadline,description,apply,detailUrl,status,started,fp,ex.id).run();
+        await env.DB.prepare("UPDATE jobs SET title=?,category=COALESCE(?,category),province=COALESCE(?,province),employment_type=COALESCE(?,employment_type),education=COALESCE(?,education),experience=COALESCE(?,experience),languages=COALESCE(?,languages),skills=COALESCE(?,skills),salary=COALESCE(?,salary),location_details=COALESCE(?,location_details),location_type=COALESCE(?,location_type),openings=COALESCE(?,openings),work_hours=COALESCE(?,work_hours),contract_duration=COALESCE(?,contract_duration),salary_currency=COALESCE(?,salary_currency),salary_period=COALESCE(?,salary_period),benefits=COALESCE(?,benefits),responsibilities=COALESCE(?,responsibilities),qualifications=COALESCE(?,qualifications),apply_instructions=COALESCE(?,apply_instructions),apply_email=COALESCE(?,apply_email),published_at=COALESCE(?,published_at),deadline=?,description=?,apply_url=?,source_url=?,status=?,last_verified_at=?,fingerprint=? WHERE id=?")
+          .bind(title,facts.category,facts.province,facts.employment_type,facts.education,facts.experience,facts.languages,facts.skills,facts.salary,facts.location_details,facts.location_type,facts.openings,facts.work_hours,facts.contract_duration,facts.salary_currency,facts.salary_period,facts.benefits,facts.responsibilities,facts.qualifications,facts.apply_instructions,facts.apply_email,published,deadline,description,apply,detailUrl,status,started,fp,ex.id).run();
       } else {
-        await env.DB.prepare(`INSERT INTO jobs (org_id,title,category,province,employment_type,education,experience,languages,skills,salary,published_at,deadline,description,apply_url,source_url,status,last_verified_at,is_demo,fingerprint)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)
+        await env.DB.prepare(`INSERT INTO jobs (org_id,title,category,province,employment_type,education,experience,languages,skills,salary,location_details,location_type,openings,work_hours,contract_duration,salary_currency,salary_period,benefits,responsibilities,qualifications,apply_instructions,apply_email,published_at,deadline,description,apply_url,source_url,status,last_verified_at,is_demo,fingerprint)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?)
           ON CONFLICT(fingerprint) DO UPDATE SET deadline=excluded.deadline,status=excluded.status,
-          description=excluded.description,published_at=COALESCE(excluded.published_at,jobs.published_at),apply_url=COALESCE(excluded.apply_url,jobs.apply_url),last_verified_at=excluded.last_verified_at`)
-          .bind(org.id,title,facts.category,facts.province,facts.employment_type,facts.education,facts.experience,facts.languages,facts.skills,facts.salary,published,deadline,description,apply,detailUrl,status,started,fp).run();
+          description=excluded.description,published_at=COALESCE(excluded.published_at,jobs.published_at),apply_url=COALESCE(excluded.apply_url,jobs.apply_url),
+          education=COALESCE(excluded.education,jobs.education),experience=COALESCE(excluded.experience,jobs.experience),skills=COALESCE(excluded.skills,jobs.skills),
+          responsibilities=COALESCE(excluded.responsibilities,jobs.responsibilities),qualifications=COALESCE(excluded.qualifications,jobs.qualifications),
+          apply_instructions=COALESCE(excluded.apply_instructions,jobs.apply_instructions),apply_email=COALESCE(excluded.apply_email,jobs.apply_email),
+          last_verified_at=excluded.last_verified_at`)
+          .bind(org.id,title,facts.category,facts.province,facts.employment_type,facts.education,facts.experience,facts.languages,facts.skills,facts.salary,facts.location_details,facts.location_type,facts.openings,facts.work_hours,facts.contract_duration,facts.salary_currency,facts.salary_period,facts.benefits,facts.responsibilities,facts.qualifications,facts.apply_instructions,facts.apply_email,published,deadline,description,apply,detailUrl,status,started,fp).run();
       }
       if(status==="pending_review") reviewed++;
       found++;
