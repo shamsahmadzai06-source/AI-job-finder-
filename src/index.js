@@ -191,19 +191,42 @@ function extractHtmlDate(html, kind) {
 }
 function extractJobFacts(text) {
   const s=cleanHtml(text);
-  const facts={province:null,employment_type:null,education:null,experience:null,languages:null,skills:null,salary:null,category:null};
+  const facts={province:null,employment_type:null,education:null,experience:null,languages:null,skills:null,salary:null,category:null,
+    location_details:null,location_type:null,openings:null,work_hours:null,contract_duration:null,salary_currency:null,salary_period:null,
+    benefits:null,responsibilities:null,qualifications:null,apply_instructions:null,apply_email:null};
   const type=s.match(/\b(full[ -]?time|part[ -]?time|contract(?:ual)?|internship|temporary|permanent)\b/i);
-  if(type) facts.employment_type=/full[ -]?time/i.test(type[1])?"Full-time":/part[ -]?time/i.test(type[1])?"Part-time":/^contract/i.test(type[1])?"Contract":type[1];
-  const loc=s.match(/^(.{3,100}?)(?=\s+(?:full[ -]?time|part[ -]?time|contract|internship)\b)/i);
-  if(loc && !/@/.test(loc[1])) facts.province=loc[1].replace(/[|,;: -]+$/,"").trim();
-  const edu=s.match(/\b((?:bachelor(?:'s)?|master(?:'s)?|bba|mba|b\.com|acca|diploma|degree|certified|certificate|high school|12th grade)[^.;]{0,130}?)(?=\s+\d+\+?\s*(?:years?|months?)\b|$)/i);
+  if(type) facts.employment_type=/full[ -]?time/i.test(type[1])?"Full-time":/part[ -]?time/i.test(type[1])?"Part-time":/^contract/i.test(type[1])?"Contract":/^internship/i.test(type[1])?"Internship":type[1];
+  const provinces=["Badakhshan","Badghis","Baghlan","Balkh","Bamyan","Daykundi","Farah","Faryab","Ghazni","Ghor","Helmand","Herat","Jowzjan","Kabul","Kandahar","Kapisa","Khost","Kunar","Kunduz","Laghman","Logar","Nangarhar","Nimroz","Nuristan","Paktia","Paktika","Panjshir","Parwan","Samangan","Sar-e Pol","Takhar","Uruzgan","Wardak","Zabul"];
+  const loc=s.match(/\b(?:location|duty station)\s*[:：-]?\s*([A-Za-z][A-Za-z -]{1,35})(?=\s+(?:full[ -]?time|part[ -]?time|contract|internship|employment|accepting|vacancies|closing|deadline)\b|[,.;]|$)/i);
+  if(loc){
+    const found=provinces.find(p=>p.toLowerCase()===loc[1].trim().toLowerCase());
+    if(found){facts.province=found;facts.location_details=found+", Afghanistan";}
+  }
+  const edu=s.match(/\b((?:a\s+)?(?:bachelor(?:['’]s)?|master(?:['’]s)?|bba|mba|b\.com|acca|diploma|degree|certified|certificate|high school|12th grade)[^.;]{0,160})/i);
   if(edu) facts.education=edu[1].trim();
-  const exp=s.match(/\b\d+\+?\s*(?:years?|months?)\s*(?:of\s+)?(?:[A-Za-z&/(), -]{0,65}\s+)?(?:experience|training|work|professional|relevant|ngo|field|cash transfer|m&e|accounting)\b/i);
-  if(exp) facts.experience=exp[0].trim();
-  const langs=s.match(/\blanguages?\s*[:：-]\s*([^.;]{2,100})/i); if(langs) facts.languages=langs[1].trim();
-  const skills=s.match(/\bskills?\s*[:：-]\s*([^.;]{2,180})/i); if(skills) facts.skills=skills[1].trim();
-  const salary=s.match(/\b(?:salary|compensation|remuneration)\s*[:：-]?\s*([^.;]{2,100})/i); if(salary) facts.salary=salary[1].trim();
+  const exp=s.match(/\bexperience\b\s*[:：-]?\s*((?:at least\s*)?\d+(?:\s*[-–—]\s*\d+)?\+?\s*(?:years?|months?))/i)
+    || s.match(/\b((?:at least\s*)?\d+(?:\s*[-–—]\s*\d+)?\+?\s*(?:years?|months?))\s+(?:of\s+)?(?:relevant\s+|professional\s+|work\s+)?experience\b/i);
+  if(exp) facts.experience=(exp[1]||exp[0]).replace(/\s+/g," ").trim();
+  const langs=s.match(/\blanguages?\s*[:：-]\s*([^.;]{2,120})/i); if(langs) facts.languages=langs[1].trim();
+  const skills=s.match(/\bskills?\s*[:：-]\s*([^.;]{2,220})/i); if(skills) facts.skills=skills[1].trim();
+  const salary=s.match(/\b(?:salary|compensation|remuneration)\s*[:：-]?\s*([^.;]{2,120})/i);
+  if(salary) facts.salary=salary[1].split(/\s+(?:vacancy\s+number|what\s+you.?ll\s+do|responsibilities|requirements)\b/i)[0].trim();
   const cat=s.match(/\b(?:category|sector|department)\s*[:：-]\s*([^.;]{2,100})/i); if(cat) facts.category=cat[1].trim();
+  const openings=s.match(/\b(?:vacancies|open\s+positions|number\s+of\s+positions|openings)\s*[:：-]?\s*(\d+)\s*(?:positions?|vacancies?)?/i);
+  if(openings) facts.openings=+openings[1];
+  const duration=s.match(/\bcontract\s+duration\s*[:：-]?\s*([^.;]{2,60})/i); if(duration) facts.contract_duration=duration[1].split(/\s+(?:salary|vacancy\s+number)\b/i)[0].trim();
+  const hours=s.match(/\b(?:working\s+hours|work\s+hours|office\s+hours)\s*[:：-]?\s*([^.;]{2,80})/i); if(hours) facts.work_hours=hours[1].trim();
+  const benefits=s.match(/\bbenefits?\s*[:：-]\s*([^.;]{2,220})/i); if(benefits) facts.benefits=benefits[1].trim();
+  const currency=s.match(/\b(AFN|USD|EUR)\b/i); if(currency) facts.salary_currency=currency[1].toUpperCase();
+  const period=s.match(/\b(monthly|per\s+month|daily|per\s+day|hourly|per\s+hour|annual|annually)\b/i);
+  if(period) facts.salary_period=/month/i.test(period[1])?"Monthly":/day/i.test(period[1])?"Daily":/hour/i.test(period[1])?"Hourly":"Annual";
+  facts.location_type=/\bremote\b/i.test(s)?"Remote":/\bhybrid\b/i.test(s)?"Hybrid":/\bon[- ]site\b/i.test(s)?"On-site":null;
+  const responsibilities=s.match(/(?:what\s+you.?ll\s+do|key\s+responsibilities|responsibilities)\s*[:：-]?\s*([\s\S]{20,1800}?)(?=\s+(?:experience\s*&\s*requirements|experience\s+and\s+requirements|qualifications|your\s+next\s+step|how\s+to\s+apply)\b)/i);
+  if(responsibilities) facts.responsibilities=responsibilities[1].trim().slice(0,4000);
+  const qualifications=s.match(/(?:experience\s*&\s*requirements|experience\s+and\s+requirements|qualifications)\s*[:：-]?\s*([\s\S]{20,1800}?)(?=\s+(?:your\s+next\s+step|how\s+to\s+apply|part\s+of\s+team)\b)/i);
+  if(qualifications) facts.qualifications=qualifications[1].trim().slice(0,4000);
+  const instructions=s.match(/(?:how\s+to\s+apply|application\s+procedure|submit\s+your\s+application)\s*[:：-]?\s*([\s\S]{20,900}?)(?=\s+(?:part\s+of\s+team|back\s+to\s+all|related\s+vacancies)\b)/i);
+  if(instructions) facts.apply_instructions=instructions[1].trim().slice(0,2000);
   return facts;
 }
 function findApplyEmail(text) {
