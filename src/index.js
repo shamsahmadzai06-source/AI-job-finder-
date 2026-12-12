@@ -33,7 +33,7 @@ async function listJobs(env, p) {
   // from leaking into the public feed or creating empty/missing pages.
   const where = w.length ? "WHERE " + w.join(" AND ") + " AND " : "WHERE ";
   const sql = "SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id " + where +
-    "lower(j.title) NOT LIKE '%job application form%' AND lower(j.title) NOT LIKE '%organization of future society development%' AND lower(j.title) NOT LIKE '%view all vacancies%' AND lower(j.title) NOT LIKE '%careers & jobs%' AND lower(j.title) NOT LIKE '%careers and jobs%' AND lower(j.title) NOT LIKE '%careers & vacancies%' AND lower(j.title) NOT LIKE '%careers and vacancies%' AND lower(j.title) NOT LIKE '%job vacancies%' AND lower(trim(j.title)) NOT IN (lower(trim(o.name)), lower(trim(replace(o.name,' of Afghanistan','')))) AND NOT (lower(j.title)='wash & engineering' AND lower(j.source_url) LIKE '%department-wash.php%') ORDER BY j.published_at DESC LIMIT 1000";
+    "j.is_demo=0 AND o.is_demo=0 AND lower(j.title) NOT LIKE '%job application form%' AND lower(j.title) NOT LIKE '%organization of future society development%' AND lower(j.title) NOT LIKE '%view all vacancies%' AND lower(j.title) NOT LIKE '%careers & jobs%' AND lower(j.title) NOT LIKE '%careers and jobs%' AND lower(j.title) NOT LIKE '%careers & vacancies%' AND lower(j.title) NOT LIKE '%careers and vacancies%' AND lower(j.title) NOT LIKE '%job vacancies%' AND lower(trim(j.title)) NOT IN (lower(trim(o.name)), lower(trim(replace(o.name,' of Afghanistan','')))) AND NOT (lower(j.title)='wash & engineering' AND lower(j.source_url) LIKE '%department-wash.php%') ORDER BY j.published_at DESC LIMIT 1000";
   const { results } = await env.DB.prepare(sql).bind(...b).all();
   const enriched = results.map(j => {
     const job = { ...j, deadline: j.deadline || findDeadline(j.description || "") || null, published_at: j.published_at || findPublished(j.description || "") || null };
@@ -671,20 +671,20 @@ export default {
       }
       let m;
       if ((m = path.match(/^\/api\/jobs\/(\d+)$/))) {
-        const j = await env.DB.prepare("SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id WHERE j.id=?").bind(m[1]).first();
+        const j = await env.DB.prepare("SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id WHERE j.id=? AND j.is_demo=0 AND o.is_demo=0").bind(m[1]).first();
         return j && j.status !== "rejected" ? json({ ...j, published_at: j.published_at || findPublished(j.description || "") || null, deadline: j.deadline || findDeadline(j.description || "") || null, status: computeStatus(j) }) : json({ error: "Not found" }, 404);
       }
       if (path === "/api/organizations") {
-        const { results } = await env.DB.prepare(`SELECT o.*, (SELECT COUNT(*) FROM jobs WHERE org_id=o.id) AS total_jobs,
-          (SELECT COUNT(*) FROM jobs WHERE org_id=o.id AND deadline IS NOT NULL AND deadline>=? AND status NOT IN ('expired','filled','rejected','source_unavailable')) AS open_jobs FROM organizations o ORDER BY name`).bind(today()).all();
+        const { results } = await env.DB.prepare(`SELECT o.*, (SELECT COUNT(*) FROM jobs WHERE org_id=o.id AND is_demo=0) AS total_jobs,
+          (SELECT COUNT(*) FROM jobs WHERE org_id=o.id AND is_demo=0 AND deadline IS NOT NULL AND deadline>=? AND status NOT IN ('expired','filled','rejected','source_unavailable')) AS open_jobs FROM organizations o WHERE o.is_demo=0 ORDER BY name`).bind(today()).all();
         return json(results);
       }
       if ((m = path.match(/^\/api\/organizations\/(\d+)$/))) {
-        const o = await env.DB.prepare("SELECT * FROM organizations WHERE id=?").bind(m[1]).first();
+        const o = await env.DB.prepare("SELECT * FROM organizations WHERE id=? AND is_demo=0").bind(m[1]).first();
         return o ? json(o) : json({ error: "Not found" }, 404);
       }
       if (path === "/api/stats") {
-        const s = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM organizations) orgs, (SELECT COUNT(*) FROM jobs) jobs, (SELECT MAX(started_at) FROM scan_logs) last_scan,(SELECT COUNT(*) FROM scan_logs WHERE result='success') ok,(SELECT COUNT(*) FROM scan_logs WHERE result='failed') failed,(SELECT COUNT(*) FROM scan_logs WHERE result='skipped') skipped").first();
+        const s = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM organizations WHERE is_demo=0) orgs, (SELECT COUNT(*) FROM jobs WHERE is_demo=0) jobs, (SELECT MAX(started_at) FROM scan_logs) last_scan,(SELECT COUNT(*) FROM scan_logs WHERE result='success') ok,(SELECT COUNT(*) FROM scan_logs WHERE result='failed') failed,(SELECT COUNT(*) FROM scan_logs WHERE result='skipped') skipped").first();
         const recent_scans = (await env.DB.prepare("SELECT l.started_at,l.result,l.found,l.message,o.name org_name FROM scan_logs l LEFT JOIN organizations o ON o.id=l.org_id ORDER BY l.id DESC LIMIT 12").all()).results;
         return json({ ...s, recent_scans });
       }
@@ -715,7 +715,7 @@ export default {
           let prof = {};
           if (row) { try { const cleaned = cleanProfileData(JSON.parse(row.data)); prof = cleaned.data || {}; } catch {} }
           const { results } = await env.DB.prepare(`SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id
-            WHERE j.status NOT IN ('expired','filled','rejected','source_unavailable','pending_review') ORDER BY j.published_at DESC LIMIT 500`).all();
+            WHERE j.is_demo=0 AND o.is_demo=0 AND j.status NOT IN ('expired','filled','rejected','source_unavailable','pending_review') ORDER BY j.published_at DESC LIMIT 500`).all();
           const out = results.map(j => {
             const enriched = { ...j, deadline: j.deadline || findDeadline(j.description || "") || null };
             return { ...enriched, status: computeStatus(enriched), match: matchJob(prof, enriched) };
@@ -724,7 +724,7 @@ export default {
           return json(out);
         }
         if (path === "/api/saved") {
-          const { results } = await env.DB.prepare("SELECT j.*, o.name AS org_name, o.logo_url, o.website FROM saved_jobs s JOIN jobs j ON j.id=s.job_id JOIN organizations o ON o.id=j.org_id WHERE s.user_id=? ORDER BY s.saved_at DESC").bind(me.id).all();
+          const { results } = await env.DB.prepare("SELECT j.*, o.name AS org_name, o.logo_url, o.website FROM saved_jobs s JOIN jobs j ON j.id=s.job_id JOIN organizations o ON o.id=j.org_id WHERE s.user_id=? AND j.is_demo=0 ORDER BY s.saved_at DESC").bind(me.id).all();
           return json(results.map(j => ({ ...j, status: computeStatus(j) })));
         }
         if (path === "/api/applications") {
