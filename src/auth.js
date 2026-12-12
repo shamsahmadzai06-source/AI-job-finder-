@@ -14,8 +14,8 @@ async function session(env, uid) {
 }
 export async function signup(env, b) {
   const email = String(b.email || "").trim().toLowerCase(), pw = String(b.password || "");
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return J({ error: "invalid_email" }, 400);
-  if (pw.length < 8) return J({ error: "weak_password" }, 400);
+  if (email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return J({ error: "invalid_email" }, 400);
+  if (pw.length < 8 || pw.length > 128) return J({ error: "weak_password" }, 400);
   if (await env.DB.prepare("SELECT id FROM users WHERE email=?").bind(email).first()) return J({ error: "email_exists" }, 409);
   const salt = rnd(16);
   await env.DB.prepare("INSERT INTO users (email,pass_hash,salt,name,created_at,role) VALUES (?,?,?,?,?,?)").bind(email, await pbkdf2(pw, salt), salt, String(b.name || "").slice(0, 80) || null, new Date().toISOString(), b.role === "employer" ? "employer" : "seeker").run();
@@ -23,12 +23,13 @@ export async function signup(env, b) {
   return J({ token: await session(env, u.id) }, 201);
 }
 export async function login(env, b) {
-  const email = String(b.email || "").trim().toLowerCase();
+  const email = String(b.email || "").trim().toLowerCase(), pw = String(b.password || "");
+  if (email.length > 254 || pw.length > 128) return J({ error: "bad_credentials" }, 401);
   const since = new Date(Date.now() - 15 * 60e3).toISOString();
   const f = await env.DB.prepare("SELECT COUNT(*) c FROM auth_fail WHERE email=? AND ts>?").bind(email, since).first();
   if (f.c >= 5) return J({ error: "too_many_attempts" }, 429);
   const u = await env.DB.prepare("SELECT * FROM users WHERE email=?").bind(email).first();
-  if (!u || (await pbkdf2(String(b.password || ""), u.salt)) !== u.pass_hash) {
+  if (!u || (await pbkdf2(pw, u.salt)) !== u.pass_hash) {
     await env.DB.prepare("INSERT INTO auth_fail (email,ts) VALUES (?,?)").bind(email, new Date().toISOString()).run();
     return J({ error: "bad_credentials" }, 401);
   }
