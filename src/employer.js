@@ -18,8 +18,14 @@ export function cleanJob(b) {
   const et = String(b.employment_type || "").trim();
   if (!TYPES.includes(et)) return { field: "employment_type", message: "invalid employment type" };
   out.employment_type = et;
+  const validDate = value => {
+    const m = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return false;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+  };
   const posted = String(b.published_at || today());
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(posted) || isNaN(new Date(posted))) return { field: "published_at", message: "published_at must be YYYY-MM-DD" };
+  if (!validDate(posted)) return { field: "published_at", message: "published_at must be a real date in YYYY-MM-DD format" };
   out.published_at = posted;
   const locType = String(b.location_type || "On-site");
   if (!["On-site","Hybrid","Remote"].includes(locType)) return { field: "location_type", message: "invalid location type" };
@@ -28,16 +34,19 @@ export function cleanJob(b) {
   if (openings !== null && (!Number.isInteger(openings) || openings < 1 || openings > 10000)) return { field: "openings", message: "openings must be a positive whole number" };
   out.openings = openings;
   const dl = String(b.deadline || "");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(dl) || isNaN(new Date(dl))) return { field: "deadline", message: "deadline must be YYYY-MM-DD" };
+  if (!validDate(dl)) return { field: "deadline", message: "deadline must be a real date in YYYY-MM-DD format" };
   if (dl < today()) return { field: "deadline", message: "deadline is in the past" };
   if ((new Date(dl) - new Date(today())) / 864e5 > 366) return { field: "deadline", message: "deadline is more than one year away" };
   out.deadline = dl;
   if (dl < posted) return { field: "deadline", message: "deadline cannot be before publication date" };
   const url = String(b.apply_url || "").trim(), em = String(b.apply_email || "").trim();
-  if (url && !/^https:\/\/[^\s]+$/.test(url)) return { field: "apply_url", message: "apply_url must start with https://" };
+  if (url) {
+    try { const parsed = new URL(url); if (parsed.protocol !== "https:" || !parsed.hostname || /\s/.test(url)) throw new Error("invalid"); }
+    catch { return { field: "apply_url", message: "apply_url must be a valid HTTPS URL" }; }
+  }
   if (em && !EMAIL.test(em)) return { field: "apply_email", message: "invalid apply_email" };
   if (!url && !em) return { field: "apply_url", message: "provide an application link or an application email" };
-  out.apply_url = url || null; out.apply_email = em || null;
+  out.apply_url = url || null; out.apply_email = em ? em.toLowerCase() : null;
   return { ok: out };
 }
 
@@ -98,8 +107,10 @@ export async function employer(env, req, path, me) {
     if (!job || !(await isMember(job.org_id))) return J({ error: "Not found" }, 404);
     const c = cleanJob(await body()); if (!c.ok) return bad(c.field, c.message);
     const j = c.ok, st = env.AUTO_PUBLISH_EMPLOYER_JOBS === "1" ? "open" : "pending_review";
-    await env.DB.prepare(`UPDATE jobs SET title=?,category=?,province=?,district=?,location_details=?,location_type=?,employment_type=?,openings=?,education=?,experience=?,languages=?,skills=?,salary=?,salary_currency=?,salary_period=?,work_hours=?,contract_duration=?,benefits=?,published_at=?,deadline=?,description=?,responsibilities=?,qualifications=?,apply_instructions=?,apply_url=?,apply_email=?,source_url=?,status=? WHERE id=?`)
-      .bind(j.title, j.category, j.province, j.district, j.location_details, j.location_type, j.employment_type, j.openings, j.education, j.experience, j.languages, j.skills, j.salary, j.salary_currency, j.salary_period, j.work_hours, j.contract_duration, j.benefits, j.published_at, j.deadline, j.description, j.responsibilities, j.qualifications, j.apply_instructions, j.apply_url, j.apply_email, j.apply_url, st, job.id).run();
+    const fp = ["emp", job.org_id, j.title, j.deadline].join("|").toLowerCase();
+    if (await env.DB.prepare("SELECT 1 x FROM jobs WHERE fingerprint=? AND id<>?").bind(fp, job.id).first()) return J({ error: "duplicate", message: "This vacancy already exists" }, 409);
+    await env.DB.prepare(\`UPDATE jobs SET title=?,category=?,province=?,district=?,location_details=?,location_type=?,employment_type=?,openings=?,education=?,experience=?,languages=?,skills=?,salary=?,salary_currency=?,salary_period=?,contract_duration=?,benefits=?,published_at=?,deadline=?,description=?,responsibilities=?,qualifications=?,apply_instructions=?,apply_url=?,apply_email=?,source_url=?,status=?,fingerprint=? WHERE id=?\`)
+      .bind(j.title, j.category, j.province, j.district, j.location_details, j.location_type, j.employment_type, j.openings, j.education, j.experience, j.languages, j.skills, j.salary, j.salary_currency, j.salary_period, j.contract_duration, j.benefits, j.published_at, j.deadline, j.description, j.responsibilities, j.qualifications, j.apply_instructions, j.apply_url, j.apply_email, j.apply_url, st, fp, job.id).run();
     return J({ ok: true, status: st });
   }
   if ((m = path.match(/^\/api\/employer\/jobs\/(\d+)\/close$/)) && req.method === "POST") {
