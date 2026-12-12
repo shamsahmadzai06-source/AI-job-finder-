@@ -681,7 +681,8 @@ export default {
         }
         if (path === "/api/recommendations") {
           const row = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=?").bind(me.id).first();
-          const prof = row ? JSON.parse(row.data) : {};
+          let prof = {};
+          if (row) { try { const cleaned = cleanProfileData(JSON.parse(row.data)); prof = cleaned.data || {}; } catch {} }
           const { results } = await env.DB.prepare(`SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id
             WHERE j.status NOT IN ('expired','filled','rejected','source_unavailable','pending_review') ORDER BY j.published_at DESC LIMIT 500`).all();
           const out = results.map(j => {
