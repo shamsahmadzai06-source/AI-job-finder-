@@ -197,7 +197,8 @@ function extractJobFacts(text) {
   const type=s.match(/\b(full[ -]?time|part[ -]?time|contract(?:ual)?|internship|temporary|permanent)\b/i);
   if(type) facts.employment_type=/full[ -]?time/i.test(type[1])?"Full-time":/part[ -]?time/i.test(type[1])?"Part-time":/^contract/i.test(type[1])?"Contract":/^internship/i.test(type[1])?"Internship":type[1];
   const provinces=["Badakhshan","Badghis","Baghlan","Balkh","Bamyan","Daykundi","Farah","Faryab","Ghazni","Ghor","Helmand","Herat","Jowzjan","Kabul","Kandahar","Kapisa","Khost","Kunar","Kunduz","Laghman","Logar","Nangarhar","Nimroz","Nuristan","Paktia","Paktika","Panjshir","Parwan","Samangan","Sar-e Pol","Takhar","Uruzgan","Wardak","Zabul"];
-  const loc=s.match(/\b(?:location|duty station)\s*[:：-]?\s*([A-Za-z][A-Za-z -]{1,35})(?=\s+(?:full[ -]?time|part[ -]?time|contract|internship|employment|accepting|vacancies|closing|deadline)\b|[,.;]|$)/i);
+  const provincePattern=provinces.slice().sort((a,b)=>b.length-a.length).join("|");
+  const loc=s.match(new RegExp("\\b(?:location|duty station)\\s*[:：-]?\\s*("+provincePattern+")(?:\\s*,\\s*Afghanistan)?\\b","i"));
   if(loc){
     const found=provinces.find(p=>p.toLowerCase()===loc[1].trim().toLowerCase());
     if(found){facts.province=found;facts.location_details=found+", Afghanistan";}
@@ -208,7 +209,12 @@ function extractJobFacts(text) {
     || s.match(/\b((?:at least\s*)?\d+(?:\s*[-–—]\s*\d+)?\+?\s*(?:years?|months?))\s+(?:of\s+)?(?:relevant\s+|professional\s+|work\s+)?experience\b/i);
   if(exp) facts.experience=(exp[1]||exp[0]).replace(/\s+/g," ").trim();
   const langs=s.match(/\blanguages?\s*[:：-]\s*([^.;]{2,120})/i); if(langs) facts.languages=langs[1].trim();
-  const skills=s.match(/\bskills?\s*[:：-]\s*([^.;]{2,220})/i); if(skills) facts.skills=skills[1].trim();
+  const skills=s.match(/\bskills?\s*[:：-]\s*([^.;]{2,220})/i);
+  const skillParts=[];
+  if(skills) skillParts.push(skills[1].trim());
+  const knowledge=s.match(/\bin-depth knowledge of\s+([^.;]{2,220})/i); if(knowledge) skillParts.push(knowledge[1].trim());
+  const skillIn=s.match(/\b(?:advanced\s+)?skills?\s+in\s+([^.;]{2,220})/i); if(skillIn) skillParts.push(skillIn[1].trim());
+  if(skillParts.length) facts.skills=[...new Set(skillParts)].join("; ");
   const salary=s.match(/\b(?:salary|compensation|remuneration)\s*[:：-]?\s*([^.;]{2,120})/i);
   if(salary) facts.salary=salary[1].split(/\s+(?:vacancy\s+number|what\s+you.?ll\s+do|responsibilities|requirements)\b/i)[0].trim();
   const cat=s.match(/\b(?:category|sector|department)\s*[:：-]\s*([^.;]{2,100})/i); if(cat) facts.category=cat[1].trim();
