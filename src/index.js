@@ -7,7 +7,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 function computeStatus(j) {
   if (j.status === "pending_review") return "under_verification";
-  if (["filled", "source_unavailable", "rejected"].includes(j.status)) return j.status;
+  if (["expired", "filled", "source_unavailable", "rejected"].includes(j.status)) return j.status;
   if (!j.deadline) return "under_verification";
   const d = (new Date(j.deadline) - new Date(today())) / 864e5;
   if (d < 0) return "expired";
