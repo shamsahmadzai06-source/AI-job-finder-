@@ -563,6 +563,55 @@ async function runLogos(env, limit = 10) {
 const nextCron = () => { const d = new Date(); d.setUTCSeconds(0, 0); d.setUTCMinutes(Math.floor(d.getUTCMinutes() / 10) * 10 + 10); return d.toISOString(); };
 const cap = (o, n = 500) => typeof o === "string" ? o.slice(0, n) : o;
 
+function cleanProfileData(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { error: "invalid_profile" };
+  const out = {};
+  const str = (v, max) => {
+    if (v == null) return "";
+    if (typeof v !== "string" && typeof v !== "number") return null;
+    return String(v).trim().slice(0, max);
+  };
+  for (const [key, max] of [["first_name",80],["last_name",80],["father_name",80],["original_province",80],["current_province",80],["address",300],["phone",40],["interests",1000]]) {
+    const v = str(input[key], max);
+    if (v === null) return { error: "invalid_" + key };
+    if (v) out[key] = v;
+  }
+  const specs = {
+    education: [["degree",80],["school",160],["field",120],["year",12]],
+    languages: [["name",60],["level",20]],
+    experience: [["org",160],["title",120],["start",7],["end",7],["desc",1200]]
+  };
+  for (const [key, fields] of Object.entries(specs)) {
+    if (input[key] == null) { out[key] = []; continue; }
+    if (!Array.isArray(input[key]) || input[key].length > 30) return { error: "invalid_" + key };
+    out[key] = [];
+    for (const item of input[key]) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return { error: "invalid_" + key };
+      const row = {};
+      for (const [field, max] of fields) {
+        const v = str(item[field], max);
+        if (v === null) return { error: "invalid_" + key };
+        if (v) row[field] = v;
+      }
+      if (key === "languages" && row.level && !["Basic","Good","Fluent","Native"].includes(row.level)) return { error: "invalid_languages" };
+      if (key === "experience") {
+        row.current = item.current === true;
+        for (const field of ["start","end"]) if (row[field] && !/^\d{4}-(0[1-9]|1[0-2])$/.test(row[field])) return { error: "invalid_experience_dates" };
+      }
+      out[key].push(row);
+    }
+  }
+  const skills = input.skills == null ? {} : input.skills;
+  if (!skills || typeof skills !== "object" || Array.isArray(skills)) return { error: "invalid_skills" };
+  out.skills = {};
+  for (const key of ["computer","technical","professional","ai"]) {
+    const v = str(skills[key], 1000);
+    if (v === null) return { error: "invalid_skills" };
+    if (v) out.skills[key] = v;
+  }
+  return { data: out };
+}
+
 export default {
   async fetch(req, env, ctx) {
     const u = new URL(req.url), p = u.searchParams, path = u.pathname;
@@ -616,19 +665,27 @@ export default {
             const raw = await req.text();
             if (raw.length > 60000) return json({ error: "too_large" }, 413);
             let d; try { d = JSON.parse(raw); } catch { return json({ error: "invalid_json" }, 400); }
-            if (!d || typeof d !== "object" || Array.isArray(d)) return json({ error: "invalid_profile" }, 400);
-            await env.DB.prepare("INSERT INTO profiles (user_id,data,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at").bind(me.id, JSON.stringify(d), new Date().toISOString()).run();
+            const cleaned = cleanProfileData(d);
+            if (cleaned.error) return json({ error: cleaned.error }, 400);
+            await env.DB.prepare("INSERT INTO profiles (user_id,data,updated_at) VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at").bind(me.id, JSON.stringify(cleaned.data), new Date().toISOString()).run();
           }
           const row = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=?").bind(me.id).first();
-          const prof = row ? JSON.parse(row.data) : {};
+          let prof = {};
+          if (row) {
+            try { const cleaned = cleanProfileData(JSON.parse(row.data)); prof = cleaned.data || {}; } catch {}
+          }
           return json({ profile: prof, email: me.email, role: me.role, ...completeness(prof) });
         }
         if (path === "/api/recommendations") {
           const row = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=?").bind(me.id).first();
           const prof = row ? JSON.parse(row.data) : {};
           const { results } = await env.DB.prepare(`SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id
-            WHERE j.deadline IS NOT NULL AND j.deadline>=? AND j.status NOT IN ('expired','filled','rejected','source_unavailable','pending_review') ORDER BY j.published_at DESC LIMIT 300`).bind(today()).all();
-          const out = results.map(j => ({ ...j, status: computeStatus(j), match: matchJob(prof, j) })).filter(j => j.match.score !== null).sort((a, b) => b.match.score - a.match.score).slice(0, 20);
+            WHERE j.status NOT IN ('expired','filled','rejected','source_unavailable','pending_review') ORDER BY j.published_at DESC LIMIT 500`).all();
+          const out = results.map(j => {
+            const enriched = { ...j, deadline: j.deadline || findDeadline(j.description || "") || null };
+            return { ...enriched, status: computeStatus(enriched), match: matchJob(prof, enriched) };
+          }).filter(j => j.deadline && j.deadline >= today() && j.match.score !== null)
+            .sort((a, b) => b.match.score - a.match.score).slice(0, 20);
           return json(out);
         }
         if (path === "/api/saved") {
