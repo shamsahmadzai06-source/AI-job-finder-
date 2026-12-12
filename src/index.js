@@ -695,6 +695,7 @@ export default {
         const me = await authUser(env, req);
         if (!me) return json({ error: "Unauthorized" }, 401);
         if (path === "/api/profile") {
+          if (!["GET", "PUT"].includes(req.method)) return json({ error: "Method not allowed" }, 405);
           if (req.method === "PUT") {
             const raw = await req.text();
             if (raw.length > 60000) return json({ error: "too_large" }, 413);
@@ -711,6 +712,7 @@ export default {
           return json({ profile: prof, email: me.email, role: me.role, ...completeness(prof) });
         }
         if (path === "/api/recommendations") {
+          if (req.method !== "GET") return json({ error: "Method not allowed" }, 405);
           const row = await env.DB.prepare("SELECT data FROM profiles WHERE user_id=?").bind(me.id).first();
           let prof = {};
           if (row) { try { const cleaned = cleanProfileData(JSON.parse(row.data)); prof = cleaned.data || {}; } catch {} }
@@ -724,10 +726,12 @@ export default {
           return json(out);
         }
         if (path === "/api/saved") {
+          if (req.method !== "GET") return json({ error: "Method not allowed" }, 405);
           const { results } = await env.DB.prepare("SELECT j.*, o.name AS org_name, o.logo_url, o.website FROM saved_jobs s JOIN jobs j ON j.id=s.job_id JOIN organizations o ON o.id=j.org_id WHERE s.user_id=? AND j.is_demo=0 ORDER BY s.saved_at DESC").bind(me.id).all();
           return json(results.map(j => ({ ...j, status: computeStatus(j) })));
         }
         if (path === "/api/applications") {
+          if (!["GET", "POST"].includes(req.method)) return json({ error: "Method not allowed" }, 405);
           if (req.method === "POST") {
             const b = await req.json().catch(() => ({}));
             const ST = ["applied", "interview", "offer", "rejected", "withdrawn"];
@@ -741,9 +745,10 @@ export default {
           return json(results);
         }
         const sm = path.match(/^\/api\/jobs\/(\d+)\/save$/);
+        if (!sm || !["POST", "DELETE"].includes(req.method)) return json({ error: "Method not allowed" }, 405);
         if (req.method === "DELETE") { await env.DB.prepare("DELETE FROM saved_jobs WHERE user_id=? AND job_id=?").bind(me.id, +sm[1]).run(); }
         else {
-          if (!(await env.DB.prepare("SELECT id FROM jobs WHERE id=?").bind(+sm[1]).first())) return json({ error: "Not found" }, 404);
+          if (!(await env.DB.prepare("SELECT id FROM jobs WHERE id=? AND is_demo=0").bind(+sm[1]).first())) return json({ error: "Not found" }, 404);
           await env.DB.prepare("INSERT OR IGNORE INTO saved_jobs (user_id,job_id,saved_at) VALUES (?,?,?)").bind(me.id, +sm[1], new Date().toISOString()).run();
         }
         return json({ ok: true });
