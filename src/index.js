@@ -810,5 +810,14 @@ export default {
       return json({ error: "Not found" }, 404);
     } catch (e) { return json({ error: "Server error" }, 500); }
   },
-  async scheduled(_e, env, ctx) { ctx.waitUntil((async () => { await runScan(env, 10); await runLogos(env, 5); })()); },
+  async scheduled(_e, env, ctx) {
+    ctx.waitUntil((async () => {
+      const now = new Date().toISOString();
+      const authFailCutoff = new Date(Date.now() - 7 * 864e5).toISOString();
+      await env.DB.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(now).run();
+      await env.DB.prepare("DELETE FROM auth_fail WHERE ts<?").bind(authFailCutoff).run();
+      await runScan(env, 10);
+      await runLogos(env, 5);
+    })());
+  },
 };
