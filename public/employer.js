@@ -2,9 +2,11 @@
   const $ = id => document.getElementById(id);
   const token = () => localStorage.getItem("tok");
   const api = async (p, o={}) => {
-    const r = await fetch(p, {...o, headers: {"content-type":"application/json", ...(token()?{authorization:"Bearer "+token()}:{}), ...(o.headers||{})}});
-    let d={}; try { d=await r.json(); } catch {}
-    return {ok:r.ok,status:r.status,d};
+    try {
+      const r = await fetch(p, {...o, headers: {"content-type":"application/json", ...(token()?{authorization:"Bearer "+token()}:{}), ...(o.headers||{})}});
+      let d={}; try { d=await r.json(); } catch {}
+      return {ok:r.ok,status:r.status,d};
+    } catch { return {ok:false,status:0,d:{error:"network_error",message:tr("error")}}; }
   };
   const words = {
     ps:{employer:"د کارورکوونکي برخه",request:"د موسسې د ثبت غوښتنه",existing:"موجوده موسسه",neworg:"نوې موسسه",orgname:"د موسسې نوم",website:"رسمي وېبپاڼه",category:"کټګوري",contact:"د اړیکې ایمیل",phone:"تلیفون",message:"د غوښتنې پیغام",send:"غوښتنه ولېږئ",claims:"زما غوښتنې",orgs:"منل شوې موسسې",jobs:"زما اعلان شوې دندې",post:"نوې دنده اعلانول",title:"د دندې نوم",province:"ولایت",district:"ولسوالي",type:"د دندې ډول",deadline:"وروستۍ نېټه",education:"تعلیم",experience:"تجربه",languages:"ژبې",skills:"مهارتونه",salary:"معاش",description:"د دندې تشریح",responsibilities:"مسؤلیتونه",qualifications:"شرایط",applyurl:"د غوښتنلیک لینک",applyemail:"د غوښتنلیک ایمیل",submit:"اعلان ثبتول",pending:"تر ارزونې لاندې",open:"خلاص",rejected:"رد شوی",filled:"ډکه شوې",close:"دنده بنده کړئ",none:"تر اوسه معلومات نشته",choose:"موسسه وټاکئ",ok:"په بریالیتوب ثبت شو",error:"ستونزه رامنځته شوه",catalogue:"د دندو د اعلان کتالوګ",published:"د اعلان د خپرېدو نېټه",locationDetails:"د کار دقیق ځای / پته",locationType:"د کار موقعیت",onsite:"حضوري",hybrid:"ګډ (حضوري/لرې)",remote:"لرې",openings:"د بستونو شمېر",category:"د دندې څانګه",workHours:"کاري ساعتونه",duration:"د قرارداد موده",currency:"د معاش اسعار",period:"د معاش د ورکړې دوره",benefits:"امتیازات او نورې اسانتیاوې",applyInstructions:"د غوښتنلیک لارښوونې",source:"د رسمي اعلان لینک"},
