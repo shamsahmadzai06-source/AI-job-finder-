@@ -45,6 +45,7 @@ function vacancyCards(rows){
 }
 async function show(k){document.querySelectorAll("#tabs button").forEach(b=>b.className=b.dataset.t===k?"on":"");const o=$("out");
  if(k==="claims"){const r=await api("/api/admin/claims");if(r.s===401){o.innerHTML='<p class="no">Wrong token</p>';return}
+  if(r.s!==200||!Array.isArray(r.d)){o.innerHTML='<p class="no">Could not load employer requests: '+esc(r.s)+' '+esc(r.d?.error||"")+'</p>';return}
   o.innerHTML=r.d.map(c=>`<div class="card"><b>${esc(c.org_name)}</b> <span class="m">${esc(c.website)}</span><br>Requested by: ${esc(c.user_email)} · contact: ${esc(c.contact_email)} ${c.phone?"· "+esc(c.phone):""}<br>
   Email domain matches website: <b class="${c.email_domain_match?"ok":"no"}">${c.email_domain_match?"YES":"NO"}</b> · Organization status: ${esc(c.verification_status)}<br><span class="m">${esc(c.message)}</span><br>
   <button data-c="${c.id}" data-d="approve">Approve</button> <button data-c="${c.id}" data-d="reject">Reject</button></div>`).join("")||"<p>No pending requests.</p>"}
@@ -64,7 +65,7 @@ async function show(k){document.querySelectorAll("#tabs button").forEach(b=>b.cl
   $("lg").onclick=async()=>{await api("/api/admin/logos/scan",{method:"POST"});show("dash")};
   $("refreshjobs").onclick=()=>show("jobs");
  }
- if(k==="scan"){o.innerHTML='<button id="rs">Run scan now</button><div id="lg2"></div>';$("rs").onclick=async()=>{await api("/api/admin/scan",{method:"POST"});show("scan")};const r=await api("/api/admin/logs");$("lg2").innerHTML=r.d.map(l=>`<div class="card m">${esc(l.started_at)} · org ${l.org_id} · <b>${esc(l.result)}</b> · ${esc(l.message)}</div>`).join("")}
+ if(k==="scan"){o.innerHTML='<button id="rs">Run scan now</button><div id="lg2"></div>';$("rs").onclick=async()=>{const x=await api("/api/admin/scan",{method:"POST"});if(x.s!==200){$("lg2").innerHTML='<p class="no">Scan failed: '+esc(x.s)+' '+esc(x.d?.error||"")+'</p>';return}show("scan")};const r=await api("/api/admin/logs");if(r.s!==200||!Array.isArray(r.d)){$("lg2").innerHTML='<p class="no">Could not load scan logs: '+esc(r.s)+' '+esc(r.d?.error||"")+'</p>';return}$("lg2").innerHTML=r.d.map(l=>`<div class="card m">${esc(l.started_at)} · org ${l.org_id} · <b>${esc(l.result)}</b> · ${esc(l.message)}</div>`).join("")}
 
 $("out").onclick=async e=>{const d=e.target.dataset;if(d.c){await api("/api/admin/claims/"+d.c,{method:"POST",body:JSON.stringify({decision:d.d})});show("claims")}if(d.j){await api("/api/admin/jobs/"+d.j,{method:"POST",body:JSON.stringify({status:d.s})});show("jobs")}};
 $("tabs").onclick=e=>{if(e.target.dataset.t)show(e.target.dataset.t)};
