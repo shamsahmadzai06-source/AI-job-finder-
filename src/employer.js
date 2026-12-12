@@ -109,7 +109,7 @@ export async function employer(env, req, path, me) {
     const j = c.ok, st = env.AUTO_PUBLISH_EMPLOYER_JOBS === "1" ? "open" : "pending_review";
     const fp = ["emp", job.org_id, j.title, j.deadline].join("|").toLowerCase();
     if (await env.DB.prepare("SELECT 1 x FROM jobs WHERE fingerprint=? AND id<>?").bind(fp, job.id).first()) return J({ error: "duplicate", message: "This vacancy already exists" }, 409);
-    await env.DB.prepare(\`UPDATE jobs SET title=?,category=?,province=?,district=?,location_details=?,location_type=?,employment_type=?,openings=?,education=?,experience=?,languages=?,skills=?,salary=?,salary_currency=?,salary_period=?,contract_duration=?,benefits=?,published_at=?,deadline=?,description=?,responsibilities=?,qualifications=?,apply_instructions=?,apply_url=?,apply_email=?,source_url=?,status=?,fingerprint=? WHERE id=?\`)
+    await env.DB.prepare(`UPDATE jobs SET title=?,category=?,province=?,district=?,location_details=?,location_type=?,employment_type=?,openings=?,education=?,experience=?,languages=?,skills=?,salary=?,salary_currency=?,salary_period=?,contract_duration=?,benefits=?,published_at=?,deadline=?,description=?,responsibilities=?,qualifications=?,apply_instructions=?,apply_url=?,apply_email=?,source_url=?,status=?,fingerprint=? WHERE id=?\`)
       .bind(j.title, j.category, j.province, j.district, j.location_details, j.location_type, j.employment_type, j.openings, j.education, j.experience, j.languages, j.skills, j.salary, j.salary_currency, j.salary_period, j.contract_duration, j.benefits, j.published_at, j.deadline, j.description, j.responsibilities, j.qualifications, j.apply_instructions, j.apply_url, j.apply_email, j.apply_url, st, fp, job.id).run();
     return J({ ok: true, status: st });
   }
