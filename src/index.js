@@ -219,7 +219,7 @@ async function scanOrg(env, org) {
       return skipped("Careers URL is not on the registered official domain");
     if (!(await robotsAllows(url.origin, url.pathname))) return skipped("Blocked by robots.txt");
     const r = await fetch(url, { headers: { "user-agent": "AIJobFinderAF/1.0 (+official vacancy index)" }, signal: AbortSignal.timeout(12000) });
-    if (!r.ok) return log("failed", 0, "HTTP " + r.status);
+    if (!r.ok) { await env.DB.prepare("UPDATE organizations SET last_scan_at=? WHERE id=?").bind(started,org.id).run(); return log("failed", 0, "HTTP " + r.status); }
     const html = (await r.text()).slice(0, 1500000);
     if (/account\s+(?:has\s+been\s+)?suspended|suspendedpage\.cgi|this\s+account\s+has\s+been\s+suspended/i.test(html)) {
       await env.DB.prepare("UPDATE jobs SET status='source_unavailable',last_verified_at=? WHERE org_id=? AND status NOT IN ('filled','rejected')").bind(started,org.id).run();
