@@ -522,7 +522,7 @@ async function runScan(env, limit = 2) {
   // The hourly cron rotates through the full official-source registry.
   const safeLimit = Math.max(1, Math.min(2, Number(limit) || 2));
   const { results } = await env.DB.prepare(`SELECT * FROM organizations WHERE verification_status IN ('verified','unverified') AND careers_url IS NOT NULL AND is_demo=0
-    ORDER BY CASE WHEN last_scan_at LIKE 'queued:%' THEN 0 WHEN last_scan_at IS NULL THEN 1 ELSE 2 END, COALESCE(last_scan_at,'') ASC LIMIT ?`).bind(safeLimit).all();
+    ORDER BY CASE WHEN EXISTS (SELECT 1 FROM scan_logs s WHERE s.org_id=organizations.id AND s.result IN ('success','failed','skipped')) THEN 1 ELSE 0 END, COALESCE((SELECT MAX(s.started_at) FROM scan_logs s WHERE s.org_id=organizations.id AND s.result IN ('success','failed','skipped')),'') ASC LIMIT ?`).bind(safeLimit).all();
   for (const org of results) await scanOrg(env, org);
   return results.length;
 }
@@ -532,10 +532,10 @@ async function runLogos(env, limit = 10) {
   const outcomes = await Promise.all(results.map(async o => {
     const r = await discoverLogo(o.website);
     if (r.url) {
-      await env.DB.prepare("UPDATE organizations SET logo_url=?, logo_status=?, last_scan_at=? WHERE id=?").bind(r.url, r.status, new Date().toISOString(), o.id).run();
+      await env.DB.prepare("UPDATE organizations SET logo_url=?, logo_status=? WHERE id=?").bind(r.url, r.status, o.id).run();
       return { found: 1, fallback: r.status === "favicon" ? 1 : 0, missing: 0 };
     }
-    await env.DB.prepare("UPDATE organizations SET logo_status=CASE WHEN logo_url IS NOT NULL THEN 'favicon' ELSE 'placeholder' END, last_scan_at=? WHERE id=?").bind(new Date().toISOString(), o.id).run();
+    await env.DB.prepare("UPDATE organizations SET logo_status=CASE WHEN logo_url IS NOT NULL THEN 'favicon' ELSE 'placeholder' END WHERE id=?").bind(o.id).run();
     return { found: 0, fallback: 0, missing: 1 };
   }));
   return { checked: results.length, found: outcomes.reduce((n, x) => n + x.found, 0), fallback: outcomes.reduce((n, x) => n + x.fallback, 0), missing: outcomes.reduce((n, x) => n + x.missing, 0) };
