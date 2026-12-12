@@ -302,7 +302,7 @@ async function scanOrg(env, org) {
       const code = section.match(/\b(VA-[A-Z0-9-]+)\b/i)?.[1] || "heading-" + headings[hi].index;
       let detailUrl = url.href.split("#")[0];
       const titleTokens=norm(title).split(/\s+/).filter(t=>t.length>2);
-      const sectionAnchors=[...html.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/gi)];
+      const sectionAnchors=[...section.matchAll(/<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>/gi)];
       let bestAnchor=null,bestScore=0;
       for(const a of sectionAnchors){
         try{
@@ -388,6 +388,16 @@ async function scanOrg(env, org) {
       const body=cleanHtml(detailHtml), h1=detailHtml.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i), titleTag=detailHtml.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
       const title=cleanHtml(item.rowOnly ? item.title : item.structured?(h1?.[1]||titleTag?.[1]||item.title):(h1?.[1]||titleTag?.[1]||item.title)).slice(0,240);
       const hasSeparateDetail= item.rowOnly && detailUrl!==listingUrl;
+      // Reject a listing card linked to a different vacancy detail page.
+      if (item.rowOnly && hasSeparateDetail) {
+        const detailHeading=cleanHtml(h1?.[1]||titleTag?.[1]||"").toLowerCase();
+        const tokens=s=>s.replace(/[^a-z0-9]+/g," ").trim().split(/\s+/).filter(t=>t.length>2&&!["the","and","for","with","from","career","careers","job","jobs","vacancy","vacancies","opportunity","opportunities","afghanistan","ghazanfar","bank"].includes(t));
+        const expected=tokens(title), actual=tokens(detailHeading);
+        if(expected.length>=2&&actual.length>=2){
+          const overlap=expected.filter(t=>actual.includes(t)).length;
+          if(overlap/Math.min(expected.length,actual.length)<0.5)return;
+        }
+      }
       let scopedDescription = hasSeparateDetail
         ? [item.description || "", body].filter(Boolean).join(" ")
         : (item.description || body);
