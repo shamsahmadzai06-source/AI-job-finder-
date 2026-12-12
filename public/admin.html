@@ -17,7 +17,7 @@ const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,
 let T=sessionStorage.adm||"";
 const link=u=>{try{const x=new URL(u);return x.protocol==="https:"?x.href:""}catch{return""}};
 const date=v=>v?esc(String(v).slice(0,10)):"Not specified";
-const api=async(p,o={})=>{const r=await fetch(p,{...o,headers:{authorization:"Bearer "+T,"content-type":"application/json"}});let d=null;try{d=await r.json()}catch{}return{s:r.status,d}};
+const api=async(p,o={})=>{try{const r=await fetch(p,{...o,headers:{authorization:"Bearer "+T,"content-type":"application/json"}});let d=null;try{d=await r.json()}catch{}return{s:r.status,d}}catch{return{s:0,d:{error:"network_error"}}}};
 function vacancyCards(rows){
  if(!Array.isArray(rows)) return '<p class="no">Unexpected vacancy data format.</p>';
  if(!rows.length) return '<p>No vacancies registered.</p>';
