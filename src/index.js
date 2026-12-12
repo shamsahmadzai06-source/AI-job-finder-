@@ -17,15 +17,24 @@ function computeStatus(j) {
 
 async function listJobs(env, p) {
   const w = [], b = [];
-  const q = p.get("q"); if (q) { w.push("(j.title LIKE ? OR o.name LIKE ? OR COALESCE(j.description,'') LIKE ? OR COALESCE(j.skills,'') LIKE ? OR COALESCE(j.category,'') LIKE ?)"); b.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`); }
+  const q = p.get("q"); if (q) { w.push("(j.title LIKE ? OR o.name LIKE ? OR COALESCE(j.description,'') LIKE ? OR COALESCE(j.skills,'') LIKE ? OR COALESCE(j.category,'') LIKE ?)"); b.push(\`%\${q}%\`, \`%\${q}%\`, \`%\${q}%\`, \`%\${q}%\`, \`%\${q}%\`); }
   for (const [k, col] of [["province", "j.province"], ["category", "j.category"], ["type", "j.employment_type"], ["org", "j.org_id"]])
-    if (p.get(k)) { w.push(`${col} = ?`); b.push(p.get(k)); }
-  if (p.get("include_expired") !== "1") { w.push("(j.deadline IS NULL OR j.deadline >= ?)"); b.push(today()); w.push("j.status NOT IN ('expired','filled','rejected','source_unavailable')"); }
+    if (p.get(k)) { w.push(\`\${col} = ?\`); b.push(p.get(k)); }
+  const includeExpired = p.get("include_expired") === "1";
+  if (!includeExpired) w.push("j.status NOT IN ('expired','filled','rejected','source_unavailable')");
   const page = Math.max(1, +p.get("page") || 1), size = 20;
-  const sql = `SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id
-    ${w.length ? "WHERE " + w.join(" AND ") + " AND " : "WHERE "} lower(j.title) NOT LIKE '%job application form%' AND lower(j.title) NOT LIKE '%organization of future society development%' AND lower(j.title) NOT LIKE '%view all vacancies%' AND lower(j.title) NOT LIKE '%careers & jobs%' AND lower(j.title) NOT LIKE '%careers and jobs%' AND lower(j.title) NOT LIKE '%careers & vacancies%' AND lower(j.title) NOT LIKE '%careers and vacancies%' AND lower(j.title) NOT LIKE '%job vacancies%' AND lower(trim(j.title)) NOT IN (lower(trim(o.name)), lower(trim(replace(o.name,' of Afghanistan','')))) AND NOT (lower(j.title)='wash & engineering' AND lower(j.source_url) LIKE '%department-wash.php%') ORDER BY j.published_at DESC LIMIT ? OFFSET ?`;
-  const { results } = await env.DB.prepare(sql).bind(...b, size, (page - 1) * size).all();
-  return results.map(j => { const enriched = { ...j, deadline: j.deadline || findDeadline(j.description || "") || null, published_at: j.published_at || findPublished(j.description || "") || null }; return { ...enriched, status: computeStatus(enriched) }; });
+  // Fetch before pagination because a deadline may only be discoverable inside
+  // the announcement text. Filtering after enrichment prevents expired notices
+  // from leaking into the public feed or creating empty/missing pages.
+  const sql = \`SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id
+    \${w.length ? "WHERE " + w.join(" AND ") + " AND " : "WHERE "} lower(j.title) NOT LIKE '%job application form%' AND lower(j.title) NOT LIKE '%organization of future society development%' AND lower(j.title) NOT LIKE '%view all vacancies%' AND lower(j.title) NOT LIKE '%careers & jobs%' AND lower(j.title) NOT LIKE '%careers and jobs%' AND lower(j.title) NOT LIKE '%careers & vacancies%' AND lower(j.title) NOT LIKE '%careers and vacancies%' AND lower(j.title) NOT LIKE '%job vacancies%' AND lower(trim(j.title)) NOT IN (lower(trim(o.name)), lower(trim(replace(o.name,' of Afghanistan','')))) AND NOT (lower(j.title)='wash & engineering' AND lower(j.source_url) LIKE '%department-wash.php%') ORDER BY j.published_at DESC LIMIT 1000\`;
+  const { results } = await env.DB.prepare(sql).bind(...b).all();
+  const enriched = results.map(j => {
+    const job = { ...j, deadline: j.deadline || findDeadline(j.description || "") || null, published_at: j.published_at || findPublished(j.description || "") || null };
+    return { ...job, status: computeStatus(job) };
+  });
+  const visible = includeExpired ? enriched : enriched.filter(j => !["expired","filled","rejected","source_unavailable"].includes(j.status));
+  return visible.slice((page - 1) * size, page * size);
 }
 
 // Scanner: real fetches only. Orgs without a verified careers_url are skipped, never faked.
@@ -483,7 +492,7 @@ async function scanOrg(env, org) {
       }));
     }
     await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND lower(title) LIKE '%job vacancies%'").bind(org.id).run();
-    await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND (lower(trim(title)) IN ('vacancy','vacancies','job','jobs','vacancy | afgov') OR lower(title) LIKE '%exam%result%' OR lower(title) LIKE '%test result%' OR lower(title) LIKE '%shortlisted candidate%' OR lower(title) LIKE '%interview schedule%' OR lower(title) LIKE '%resident coordinator%office%' OR title LIKE '%ازموینې%' OR title LIKE '%ازموینو%' OR title LIKE '%امتحان%' OR title LIKE '%نتایج%')").bind(org.id).run();
+    await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND (lower(trim(title)) IN ('vacancy','vacancies','job','jobs','vacancy | afgov') OR lower(trim(title)) LIKE 'vacancy |%' OR lower(title) LIKE '%exam%result%' OR lower(title) LIKE '%test result%' OR lower(title) LIKE '%shortlisted candidate%' OR lower(title) LIKE '%interview schedule%' OR lower(title) LIKE '%resident coordinator%office%' OR title LIKE '%ازموینې%' OR title LIKE '%ازموینو%' OR title LIKE '%امتحان%' OR title LIKE '%نتایج%')").bind(org.id).run();
     // Retire stale records where the employer name itself was indexed as a vacancy.
     await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND source='scan' AND lower(trim(title))=lower(trim(replace(?, ?, ?)))")
       .bind(org.id,org.name," of Afghanistan","").run();
