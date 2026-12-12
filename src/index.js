@@ -434,7 +434,8 @@ async function scanOrg(env, org) {
       const normTitle = title.toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       const normOrg = cleanHtml(org.name).toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
       if (normTitle === normOrg || /(careers?\s*(and|&)\s*(job\s*)?announcements|careers?\s*(and|&)\s*vacancies|job\s*announcements|available jobs|vacancies?\s*page)/i.test(title)) return;
-      const fp=String(org.id)+"|"+title+"|"+detailUrl.toLowerCase();
+      const canonicalDetailUrl=detailUrl.toLowerCase().replace(/^https:\/\/www\./,"https://").replace(/\/+$/,"");
+      const fp=String(org.id)+"|"+title+"|"+canonicalDetailUrl;
       const isExpired = !!(deadline && deadline < today());
       if (isExpired) expired++;
       const facts=extractJobFacts(description);
@@ -480,7 +481,7 @@ async function scanOrg(env, org) {
       if (deadline && /(?:له.{0,100}څخه.{0,140}تر.{0,60}نېټې|از.{0,100}تا.{0,140}تاریخ)/i.test(scopedDescription) &&
           /(?:غوښتنلیک|درخواست|اسناد|تطبیق)/i.test(scopedDescription)) deadline = null;
       const status=isExpired ? "expired" : (item.structured&&deadline&&org.verification_status==="verified"?"open":"under_verification");
-      const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=? OR (org_id=? AND lower(title)=lower(?) AND source_url=?) LIMIT 1")
+      const ex=await env.DB.prepare("SELECT id FROM jobs WHERE fingerprint=? OR (org_id=? AND lower(title)=lower(?) AND rtrim(lower(replace(source_url,'https://www.','https://')),'/')=rtrim(lower(replace(?,'https://www.','https://')),'/')) ORDER BY id LIMIT 1")
         .bind(fp,org.id,title,detailUrl).first();
       ex?updated++:added++;
       if (ex) {
@@ -502,6 +503,8 @@ async function scanOrg(env, org) {
     // Retire stale records where the employer name itself was indexed as a vacancy.
     await env.DB.prepare("UPDATE jobs SET status='rejected' WHERE org_id=? AND source='scan' AND lower(trim(title))=lower(trim(replace(?, ?, ?)))")
       .bind(org.id,org.name," of Afghanistan","").run();
+    // Canonicalize duplicate vacancy detail URLs across www/non-www host variants.
+    await env.DB.prepare("DELETE FROM jobs WHERE org_id=? AND source='scan' AND source_url IS NOT NULL AND EXISTS (SELECT 1 FROM jobs d WHERE d.org_id=jobs.org_id AND d.source='scan' AND d.id<jobs.id AND lower(trim(d.title))=lower(trim(jobs.title)) AND rtrim(lower(replace(d.source_url,'https://www.','https://')),'/')=rtrim(lower(replace(jobs.source_url,'https://www.','https://')),'/'))").bind(org.id).run();
     // Prefer a specific employer vacancy detail URL over a duplicate indexed from the generic careers landing page.
     await env.DB.prepare("DELETE FROM jobs WHERE org_id=? AND source='scan' AND source_url=? AND EXISTS (SELECT 1 FROM jobs d WHERE d.org_id=jobs.org_id AND d.id<>jobs.id AND d.source='scan' AND lower(trim(d.title))=lower(trim(jobs.title)) AND COALESCE(d.published_at,'')=COALESCE(jobs.published_at,'') AND COALESCE(d.deadline,'')=COALESCE(jobs.deadline,'') AND length(COALESCE(d.source_url,''))>length(COALESCE(jobs.source_url,'')))")
       .bind(org.id,org.careers_url).run();
