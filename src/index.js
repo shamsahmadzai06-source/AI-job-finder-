@@ -33,7 +33,7 @@ async function listJobs(env, p) {
   // from leaking into the public feed or creating empty/missing pages.
   const where = w.length ? "WHERE " + w.join(" AND ") + " AND " : "WHERE ";
   const sql = "SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id " + where +
-    "j.is_demo=0 AND o.is_demo=0 AND lower(j.title) NOT LIKE '%job application form%' AND lower(j.title) NOT LIKE '%organization of future society development%' AND lower(j.title) NOT LIKE '%view all vacancies%' AND lower(j.title) NOT LIKE '%careers & jobs%' AND lower(j.title) NOT LIKE '%careers and jobs%' AND lower(j.title) NOT LIKE '%careers & vacancies%' AND lower(j.title) NOT LIKE '%careers and vacancies%' AND lower(j.title) NOT LIKE '%job vacancies%' AND lower(trim(j.title)) NOT IN (lower(trim(o.name)), lower(trim(replace(o.name,' of Afghanistan','')))) AND NOT (lower(j.title)='wash & engineering' AND lower(j.source_url) LIKE '%department-wash.php%') ORDER BY j.published_at DESC LIMIT 1000";
+    "j.is_demo=0 AND o.is_demo=0 AND lower(j.title) NOT LIKE '%job application form%' AND lower(j.title) NOT LIKE '%organization of future society development%' AND lower(j.title) NOT LIKE '%view all vacancies%' AND lower(j.title) NOT LIKE '%careers & jobs%' AND lower(j.title) NOT LIKE '%careers and jobs%' AND lower(j.title) NOT LIKE '%careers & vacancies%' AND lower(j.title) NOT LIKE '%careers and vacancies%' AND lower(j.title) NOT LIKE '%job vacancies%' AND lower(trim(j.title)) NOT IN (lower(trim(o.name)), lower(trim(replace(o.name,' of Afghanistan','')))) AND NOT (lower(j.title)='wash & engineering' AND lower(j.source_url) LIKE '%department-wash.php%') ORDER BY j.published_at DESC LIMIT 100";
   const { results } = await env.DB.prepare(sql).bind(...b).all();
   const enriched = results.map(j => {
     const job = { ...j, deadline: j.deadline || findDeadline(j.description || "") || null, published_at: j.published_at || findPublished(j.description || "") || null };
@@ -723,7 +723,7 @@ export default {
           let prof = {};
           if (row) { try { const cleaned = cleanProfileData(JSON.parse(row.data)); prof = cleaned.data || {}; } catch {} }
           const { results } = await env.DB.prepare(`SELECT j.*, o.name AS org_name, o.logo_url, o.logo_status, o.website FROM jobs j JOIN organizations o ON o.id=j.org_id
-            WHERE j.is_demo=0 AND o.is_demo=0 AND j.status NOT IN ('expired','filled','rejected','source_unavailable','pending_review') ORDER BY j.published_at DESC LIMIT 500`).all();
+            WHERE j.is_demo=0 AND o.is_demo=0 AND j.status NOT IN ('expired','filled','rejected','source_unavailable','pending_review') ORDER BY j.published_at DESC LIMIT 100`).all();
           const out = results.map(j => {
             const enriched = { ...j, deadline: j.deadline || findDeadline(j.description || "") || null };
             return { ...enriched, status: computeStatus(enriched), match: matchJob(prof, enriched) };
@@ -781,7 +781,7 @@ export default {
           const where = status && allowed.includes(status) ? "WHERE j.status=?" : "";
           const query = `SELECT j.*, o.name AS org_name, o.website AS org_website, o.careers_url AS org_careers_url, o.logo_url, o.verification_status AS org_verification_status
             FROM jobs j JOIN organizations o ON o.id=j.org_id ${where}
-            ORDER BY CASE WHEN j.deadline IS NULL THEN 1 ELSE 0 END, j.deadline ASC, j.published_at DESC LIMIT 500`;
+            ORDER BY CASE WHEN j.deadline IS NULL THEN 1 ELSE 0 END, j.deadline ASC, j.published_at DESC LIMIT 100`;
           const result = status && allowed.includes(status)
             ? await env.DB.prepare(query).bind(status).all()
             : await env.DB.prepare(query).all();
@@ -827,8 +827,8 @@ export default {
       const authFailCutoff = new Date(Date.now() - 7 * 864e5).toISOString();
       await env.DB.prepare("DELETE FROM sessions WHERE expires_at<=?").bind(now).run();
       await env.DB.prepare("DELETE FROM auth_fail WHERE ts<?").bind(authFailCutoff).run();
-      await runScan(env, 10);
-      await runLogos(env, 5);
+      await runScan(env, 2);
+      await runLogos(env, 2);
     })());
   },
 };
